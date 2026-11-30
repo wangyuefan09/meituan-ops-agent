@@ -1,0 +1,11 @@
+node_modules/
+public/
+config.json
+.env
+.DS_Store
+
+# 运行时产生的数据与临时文件
+data/plans/*.json
+data/competitors/*.json
+data/tmp/
+*.xlsx

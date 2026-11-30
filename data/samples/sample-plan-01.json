@@ -1,0 +1,119 @@
+{
+  "note": "根据 docs/sample-plan-01.jpg 整理的历史真实人工出案样本，用于 Excel 样式对齐与回归对比",
+  "storeTitle": "静浴云涧 · 瑜伽足疗 · 养生SPA（黄河路店）",
+  "deals": [
+    {
+      "id": "sample-1",
+      "category": "足疗",
+      "title": "【商圈超低 · 金牌足道】颈背放松丨70MIN",
+      "positioning": "引流款",
+      "durationMinutes": 70,
+      "retailPrice": 159,
+      "groupPrice": 158,
+      "discountPrice": 98,
+      "steps": [
+        { "name": "芳香沐足", "minutes": 10 },
+        { "name": "肩颈按摩", "minutes": 10 },
+        { "name": "胳膊按摩", "minutes": 5 },
+        { "name": "足底按摩", "minutes": 30 },
+        { "name": "腿部按摩", "minutes": 5 },
+        { "name": "背部按摩", "minutes": 10 }
+      ],
+      "visualSellingPoints": []
+    },
+    {
+      "id": "sample-2",
+      "category": "足疗",
+      "title": "【细语轻按 · 瑜伽足道】全身按摩丨90MIN",
+      "positioning": "利润款",
+      "durationMinutes": 90,
+      "retailPrice": 319,
+      "groupPrice": 318,
+      "discountPrice": 178,
+      "steps": [
+        { "name": "头部按摩", "minutes": 5 },
+        { "name": "芳香沐足（同步肩颈按摩）", "minutes": 10 },
+        { "name": "浴盐足部去角质", "minutes": 10 },
+        { "name": "足底按摩", "minutes": 30 },
+        { "name": "四肢按摩", "minutes": 10 },
+        { "name": "背部按摩", "minutes": 15 },
+        { "name": "腰部舒缓", "minutes": 10 }
+      ],
+      "visualSellingPoints": []
+    },
+    {
+      "id": "sample-3",
+      "category": "按摩",
+      "title": "【中式经典 · 手法超然】颈肩腰背推拿丨60MIN",
+      "positioning": "引流款",
+      "durationMinutes": 60,
+      "retailPrice": 219,
+      "groupPrice": 218,
+      "discountPrice": 128,
+      "steps": [
+        { "name": "肩颈推拿", "minutes": 30 },
+        { "name": "腰部推拿", "minutes": 10 },
+        { "name": "背部按摩", "minutes": 10 },
+        { "name": "头部按摩", "minutes": 5 },
+        { "name": "腿部按摩", "minutes": 5 }
+      ],
+      "visualSellingPoints": []
+    },
+    {
+      "id": "sample-4",
+      "category": "按摩",
+      "title": "【速战速决 · 值得品鉴】360出油SPA丨60分钟",
+      "positioning": "利润款",
+      "durationMinutes": 61,
+      "retailPrice": 419,
+      "groupPrice": 418,
+      "discountPrice": 298,
+      "steps": [
+        { "name": "全身静愈SPA", "minutes": null },
+        { "name": "督脉唤醒SPA", "minutes": null },
+        { "name": "深层排油SPA", "minutes": null },
+        { "name": "免+", "minutes": null }
+      ],
+      "visualSellingPoints": []
+    },
+    {
+      "id": "sample-5",
+      "category": "SPA",
+      "title": "【无可挑剔 · 旨法细腻】臀腹赋能SPA丨90MIN",
+      "positioning": "引流款",
+      "durationMinutes": 90,
+      "retailPrice": 329,
+      "groupPrice": 328,
+      "discountPrice": 198,
+      "steps": [
+        { "name": "芳香淋浴", "minutes": 10 },
+        { "name": "头部舒缓按摩", "minutes": null },
+        { "name": "上肢精致按摩", "minutes": null },
+        { "name": "背部经络SPA", "minutes": null },
+        { "name": "臀疗手法SPA", "minutes": null },
+        { "name": "腹部保养SPA", "minutes": null },
+        { "name": "腿前侧经络保养", "minutes": null },
+        { "name": "全身整理", "minutes": 10 }
+      ],
+      "visualSellingPoints": []
+    },
+    {
+      "id": "sample-6",
+      "category": "SPA",
+      "title": "【手钟即有 · 指韵瑜伽】技艺高超SPA丨80MIN · 勉加",
+      "positioning": "利润款",
+      "durationMinutes": 80,
+      "retailPrice": 459,
+      "groupPrice": 458,
+      "discountPrice": 388,
+      "steps": [
+        { "name": "芳香淋浴", "minutes": 10 },
+        { "name": "甜★臀★前★△", "minutes": null },
+        { "name": "御★部★侧★区", "minutes": null },
+        { "name": "系★指★柔★深", "minutes": null },
+        { "name": "都★划★式★度", "minutes": null }
+      ],
+      "visualSellingPoints": []
+    }
+  ]
+}

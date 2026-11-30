@@ -1,0 +1,29 @@
+{
+  "name": "meituan-ops-agent",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "美团足疗/按摩/SPA 新店智能出案工具（全栈 TypeScript）",
+  "scripts": {
+    "build:web": "esbuild web/app.ts --bundle --format=esm --target=es2022 --outfile=public/app.js --sourcemap && cp web/index.html web/styles.css public/",
+    "watch:web": "esbuild web/app.ts --bundle --format=esm --target=es2022 --outfile=public/app.js --sourcemap --watch",
+    "dev": "pnpm run build:web && tsx watch src/index.ts",
+    "start": "pnpm run build:web && tsx src/index.ts",
+    "typecheck": "tsc --noEmit",
+    "verify:excel": "tsx scripts/verify-excel.ts",
+    "spike:extract": "tsx scripts/spike-extract.ts"
+  },
+  "dependencies": {
+    "@hono/node-server": "^1.14.1",
+    "exceljs": "^4.4.0",
+    "hono": "^4.7.5",
+    "openai": "^4.96.0",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.3",
+    "esbuild": "^0.25.2",
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.3"
+  }
+}

@@ -1,0 +1,260 @@
+{
+  "id": "demo-huanghelu-01",
+  "createdAt": "2026-11-30T09:00:00.000Z",
+  "updatedAt": "2026-11-30T09:00:00.000Z",
+  "storeTitle": "静浴云涧 · 瑜伽足疗 · 养生SPA（黄河路店）",
+  "isDemo": true,
+  "storeInfo": {
+    "storeName": "静浴云涧 · 瑜伽足疗 · 养生SPA",
+    "branchName": "黄河路店",
+    "categories": ["足疗", "按摩", "SPA"],
+    "city": "郑州",
+    "cityTier": "新一线",
+    "merchantServices": [
+      { "name": "芳香沐足", "category": "足疗", "durationMinutes": 10 },
+      { "name": "肩颈按摩", "category": "足疗", "durationMinutes": 10 },
+      { "name": "胳膊按摩", "category": "足疗", "durationMinutes": 5 },
+      { "name": "足底按摩", "category": "足疗", "durationMinutes": 30 },
+      { "name": "腿部按摩", "category": "足疗", "durationMinutes": 5 },
+      { "name": "背部按摩", "category": "足疗", "durationMinutes": 10 },
+      { "name": "头部按摩", "category": "足疗", "durationMinutes": 5 },
+      { "name": "芳香沐足（同步肩颈按摩）", "category": "足疗", "durationMinutes": 10 },
+      { "name": "浴盐足部去角质", "category": "足疗", "durationMinutes": 10 },
+      { "name": "四肢按摩", "category": "足疗", "durationMinutes": 10 },
+      { "name": "腰部舒缓", "category": "足疗", "durationMinutes": 10 },
+      { "name": "肩颈推拿", "category": "按摩", "durationMinutes": 30 },
+      { "name": "腰部推拿", "category": "按摩", "durationMinutes": 10 },
+      { "name": "全身静愈SPA", "category": "SPA", "durationMinutes": null },
+      { "name": "督脉唤醒SPA", "category": "SPA", "durationMinutes": null },
+      { "name": "深层排浊SPA", "category": "SPA", "durationMinutes": null },
+      { "name": "芳香淋浴", "category": "SPA", "durationMinutes": 10 },
+      { "name": "头部舒缓按摩", "category": "SPA", "durationMinutes": null },
+      { "name": "上肢精致按摩", "category": "SPA", "durationMinutes": null },
+      { "name": "背部经络SPA", "category": "SPA", "durationMinutes": null },
+      { "name": "臀疗手法SPA", "category": "SPA", "durationMinutes": null },
+      { "name": "腹部保养SPA", "category": "SPA", "durationMinutes": null },
+      { "name": "腿前侧经络保养", "category": "SPA", "durationMinutes": null },
+      { "name": "全身整理", "category": "SPA", "durationMinutes": 10 }
+    ],
+    "merchantServicesRaw": "芳香沐足、肩颈按摩、胳膊按摩、足底按摩、腿部按摩、背部按摩、头部按摩、浴盐足部去角质、四肢按摩、腰部舒缓、肩颈推拿、腰部推拿、全身静愈SPA、督脉唤醒SPA、深层排浊SPA、芳香淋浴、头部舒缓按摩、上肢精致按摩、背部经络SPA、臀疗手法SPA、腹部保养SPA、腿前侧经络保养、全身整理",
+    "therapistCount": 14,
+    "roomTypes": "单人静谧房 / 双人私密房 / 影院足道包间",
+    "highlights": "草本中药泡脚、植物精油调理、独立卫浴、免费简餐茶点"
+  },
+  "districtInfo": {
+    "districtName": "黄河路商圈",
+    "districtTypes": ["写字楼", "社区"],
+    "targetAudience": "周边白领及中高端社区住户",
+    "notes": "周边 3 家竞品主打 98~118 元足疗引流款，SPA 区间集中在 198~368 元"
+  },
+  "params": {
+    "discountRatioByCategory": {
+      "足疗": { "min": 0.55, "max": 0.65 },
+      "按摩": { "min": 0.55, "max": 0.65 },
+      "SPA": { "min": 0.6, "max": 0.85 }
+    },
+    "groupPriceDelta": 1,
+    "retailPriceTail": 9,
+    "discountPriceTail": 8,
+    "trafficMaxMultiplier": 1.0,
+    "trafficMinMultiplier": 0.85,
+    "profitMaxMultiplier": 1.3,
+    "manualPriceRanges": []
+  },
+  "competitors": [
+    {
+      "id": "comp-1",
+      "shopName": "云栖足道（黄河路店）",
+      "dealTitle": "【招牌足道】肩颈+足底放松 70分钟",
+      "category": "足疗",
+      "durationMinutes": 70,
+      "retailPrice": 169,
+      "groupPrice": 168,
+      "discountPrice": 108,
+      "steps": ["泡脚", "肩颈按摩", "足底按摩", "背部放松"],
+      "salesVolume": "半年售 1200+",
+      "note": "同商圈主力引流竞品"
+    },
+    {
+      "id": "comp-2",
+      "shopName": "青舍养生馆",
+      "dealTitle": "【全身推拿】肩颈腰背放松 60分钟",
+      "category": "按摩",
+      "durationMinutes": 60,
+      "retailPrice": 229,
+      "groupPrice": 228,
+      "discountPrice": 138,
+      "steps": ["肩颈推拿", "腰背推拿", "头部放松"],
+      "salesVolume": "半年售 800+",
+      "note": "写字楼白领热门"
+    },
+    {
+      "id": "comp-3",
+      "shopName": "悦境芳疗SPA",
+      "dealTitle": "【精油舒压】全身经络SPA 90分钟",
+      "category": "SPA",
+      "durationMinutes": 90,
+      "retailPrice": 359,
+      "groupPrice": 358,
+      "discountPrice": 218,
+      "steps": ["芳香淋浴", "背部精油", "腿部经络", "头疗"],
+      "salesVolume": "半年售 600+",
+      "note": "高客单 SPA 标杆"
+    }
+  ],
+  "deals": [
+    {
+      "id": "deal-1",
+      "category": "足疗",
+      "title": "【商圈超低 · 金牌足道】颈背放松丨70MIN",
+      "positioning": "引流款",
+      "durationMinutes": 70,
+      "retailPrice": 159,
+      "groupPrice": 158,
+      "discountPrice": 98,
+      "steps": [
+        { "name": "芳香沐足", "minutes": 10 },
+        { "name": "肩颈按摩", "minutes": 10 },
+        { "name": "胳膊按摩", "minutes": 5 },
+        { "name": "足底按摩", "minutes": 30 },
+        { "name": "腿部按摩", "minutes": 5 },
+        { "name": "背部按摩", "minutes": 10 }
+      ],
+      "visualSellingPoints": [
+        "商圈超低 98 元 70 分钟金牌足道，击穿周边 108 元价格带",
+        "颈背 + 足底双部位深度放松，白领下班必冲"
+      ],
+      "benchmarkSource": "competitor",
+      "benchmarkPrice": 108,
+      "benchmarkNote": "竞品同品类同时长中位数（108元），引流款卡位 98 元"
+    },
+    {
+      "id": "deal-2",
+      "category": "足疗",
+      "title": "【细语轻按 · 瑜伽足道】全身按摩丨90MIN",
+      "positioning": "利润款",
+      "durationMinutes": 90,
+      "retailPrice": 319,
+      "groupPrice": 318,
+      "discountPrice": 178,
+      "steps": [
+        { "name": "头部按摩", "minutes": 5 },
+        { "name": "芳香沐足（同步肩颈按摩）", "minutes": 10 },
+        { "name": "浴盐足部去角质", "minutes": 10 },
+        { "name": "足底按摩", "minutes": 30 },
+        { "name": "四肢按摩", "minutes": 10 },
+        { "name": "背部按摩", "minutes": 15 },
+        { "name": "腰部舒缓", "minutes": 10 }
+      ],
+      "visualSellingPoints": [
+        "90 分钟 7 步全链路：头肩背腰腿足一站式拉满",
+        "独家浴盐去角质 + 同步肩颈按摩，高价值感拉升客单"
+      ],
+      "benchmarkSource": "competitor",
+      "benchmarkPrice": 139,
+      "benchmarkNote": "竞品每分钟到手价折算（约139元），利润款定价 178 元"
+    },
+    {
+      "id": "deal-3",
+      "category": "按摩",
+      "title": "【中式经典 · 手法超然】颈肩腰背推拿丨60MIN",
+      "positioning": "引流款",
+      "durationMinutes": 60,
+      "retailPrice": 219,
+      "groupPrice": 218,
+      "discountPrice": 128,
+      "steps": [
+        { "name": "肩颈推拿", "minutes": 30 },
+        { "name": "腰部推拿", "minutes": 10 },
+        { "name": "背部按摩", "minutes": 10 },
+        { "name": "头部按摩", "minutes": 5 },
+        { "name": "腿部按摩", "minutes": 5 }
+      ],
+      "visualSellingPoints": [
+        "30 分钟聚焦肩颈僵硬痛点，写字楼低头族救星",
+        "比同商圈 138 元竞品直降 10 元，快速起量"
+      ],
+      "benchmarkSource": "competitor",
+      "benchmarkPrice": 138,
+      "benchmarkNote": "竞品同品类同时长中位数（138元），引流款卡位 128 元"
+    },
+    {
+      "id": "deal-4",
+      "category": "按摩",
+      "title": "【速战速决 · 值得品鉴】深度经络排浊丨60MIN",
+      "positioning": "利润款",
+      "durationMinutes": 60,
+      "retailPrice": 279,
+      "groupPrice": 278,
+      "discountPrice": 178,
+      "steps": [
+        { "name": "全身静愈SPA", "minutes": 20 },
+        { "name": "督脉唤醒SPA", "minutes": 20 },
+        { "name": "深层排浊SPA", "minutes": 20 }
+      ],
+      "visualSellingPoints": [
+        "60 分钟高效深度经络调理，午休/晚间速充能量",
+        "三段式进阶手法，打造高复购中高端项目"
+      ],
+      "benchmarkSource": "competitor",
+      "benchmarkPrice": 138,
+      "benchmarkNote": "竞品同品类同时长中位数（138元），利润款定价 178 元"
+    },
+    {
+      "id": "deal-5",
+      "category": "SPA",
+      "title": "【无可挑剔 · 旨法细腻】臀腹赋能SPA丨90MIN",
+      "positioning": "引流款",
+      "durationMinutes": 90,
+      "retailPrice": 329,
+      "groupPrice": 328,
+      "discountPrice": 198,
+      "steps": [
+        { "name": "芳香淋浴", "minutes": 10 },
+        { "name": "头部舒缓按摩", "minutes": null },
+        { "name": "上肢精致按摩", "minutes": null },
+        { "name": "背部经络SPA", "minutes": null },
+        { "name": "臀疗手法SPA", "minutes": null },
+        { "name": "腹部保养SPA", "minutes": null },
+        { "name": "腿前侧经络保养", "minutes": null },
+        { "name": "全身整理", "minutes": 10 }
+      ],
+      "visualSellingPoints": [
+        "198 元卡位 200 元心理防线，低于竞品 218 元 SPA 标杆",
+        "臀腹赋能 + 全身经络 8 步仪感，独立私密单间"
+      ],
+      "benchmarkSource": "competitor",
+      "benchmarkPrice": 218,
+      "benchmarkNote": "竞品同品类同时长中位数（218元），SPA 引流款卡位 198 元"
+    },
+    {
+      "id": "deal-6",
+      "category": "SPA",
+      "title": "【静谧奢享 · 精油臻护】全身经络SPA丨80MIN",
+      "positioning": "利润款",
+      "durationMinutes": 80,
+      "retailPrice": 399,
+      "groupPrice": 398,
+      "discountPrice": 248,
+      "steps": [
+        { "name": "芳香淋浴", "minutes": 10 },
+        { "name": "背部经络SPA", "minutes": null },
+        { "name": "深层排浊SPA", "minutes": null },
+        { "name": "腹部保养SPA", "minutes": null },
+        { "name": "全身整理", "minutes": 10 }
+      ],
+      "visualSellingPoints": [
+        "精选植物精油深层舒压，主打高客单利润款",
+        "含独立芳香淋浴 + 免费简餐茶点，体验感拉满"
+      ],
+      "benchmarkSource": "competitor",
+      "benchmarkPrice": 194,
+      "benchmarkNote": "竞品每分钟到手价折算（约194元），利润款定价 248 元"
+    }
+  ],
+  "differentiationStrategy": [
+    "引流卡位：足疗 70MIN（98元）与按摩 60MIN（128元）分别低于周边头部竞品 10 元，抢占美团搜索低价入口。",
+    "阶梯承接：每个品类均配置「引流款 + 利润款」双档位，方便到店技师通过体验差异引导升单。",
+    "白领痛点：结合写字楼 + 社区客群，重点突出「30分钟肩颈聚焦」与「90分钟一站式放松」两大卖点。"
+  ]
+}
