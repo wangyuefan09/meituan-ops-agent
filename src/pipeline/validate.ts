@@ -75,9 +75,11 @@ export function validatePlan(input: ValidatePlanInput): ValidationResult {
     });
   }
 
+  const allowedCategories = new Set(storeInfo.categories);
+
   if (params.categoryCounts) {
     for (const [cat, expected] of Object.entries(params.categoryCounts)) {
-      if (typeof expected === 'number' && expected > 0) {
+      if (allowedCategories.has(cat as Deal['category']) && typeof expected === 'number' && expected > 0) {
         const actual = deals.filter((d) => d.category === cat).length;
         if (actual !== expected) {
           errors.push({
@@ -99,6 +101,17 @@ export function validatePlan(input: ValidatePlanInput): ValidationResult {
   // 2. 逐团单校验
   deals.forEach((deal, idx) => {
     const label = `第 ${idx + 1} 个团单（${deal.title}）`;
+
+    // 错误：品类必须属于门店勾选的主营品类
+    if (!allowedCategories.has(deal.category)) {
+      errors.push({
+        level: 'error',
+        code: 'DEAL_CATEGORY_NOT_ALLOWED',
+        message: `${label}属于「${deal.category}」，不在门店主营品类（${storeInfo.categories.join(' / ')}）范围内`,
+        dealIndex: idx,
+        field: 'category',
+      });
+    }
 
     // 错误：价格梯度 门市价 > 团购价 > 优惠价
     if (!(deal.retailPrice > deal.groupPrice && deal.groupPrice > deal.discountPrice)) {

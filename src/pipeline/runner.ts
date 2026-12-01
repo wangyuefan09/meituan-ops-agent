@@ -1,5 +1,4 @@
 import {
-  PlanSchema,
   computeDealDerived,
   computePriceBenchmark,
   formatStoreHeader,
@@ -13,7 +12,7 @@ import {
   type PlanParams,
   type StoreInfo,
 } from '../shared/schema.js';
-import { loadFixtureJson, savePlan } from '../store/store.js';
+import { savePlan } from '../store/store.js';
 import { generatePlanDraft, refinePlanDraft } from './generate.js';
 import { validatePlan } from './validate.js';
 
@@ -25,7 +24,6 @@ export interface RunGeneratePipelineInput {
   districtInfo: DistrictInfo;
   params: PlanParams;
   competitors: CompetitorDeal[];
-  demoMode?: boolean;
   onProgress?: ProgressEmitter;
 }
 
@@ -57,26 +55,25 @@ function enrichDeals(input: {
   });
 }
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
 /**
  * 固定流水线：
  * 1. 计算参考价基准
- * 2. 模型生成货盘（演示模式直接载入 fixtures 样例并结合门店名）
+ * 2. 模型生成货盘
  * 3. 代码计算派生字段（团购价、项目时间）
  * 4. 纯代码硬校验 -> 不通过则将精确错误回传模型自动修正（最多重试 2 次）
  * 5. 保存方案并返回
  */
 export async function runGeneratePipeline(input: RunGeneratePipelineInput): Promise<Plan> {
   const emit = input.onProgress ?? (() => {});
-  const isDemo = Boolean(input.demoMode) || !input.config.apiKey.trim();
+
+  if (!input.config.apiKey.trim()) {
+    throw new Error('未配置 API Key，请先点击右上角「模型与配置」填写接口信息');
+  }
 
   await emit({
     step: 'init',
     status: 'running',
-    message: isDemo ? '已进入演示模式（无需 API Key），初始化流水线...' : '初始化新店出案流水线...',
+    message: '初始化新店出案流水线...',
     progress: 10,
   });
 
@@ -89,87 +86,61 @@ export async function runGeneratePipeline(input: RunGeneratePipelineInput): Prom
 
   let deals: Deal[] = [];
   let differentiationStrategy: string[] = [];
+  let attempt = 0;
+  let lastErrors: ReturnType<typeof validatePlan>['errors'] = [];
 
-  if (isDemo) {
-    await sleep(250);
-    const fixture = PlanSchema.parse(loadFixtureJson<Plan>('demo-plan.json'));
-    const selectedCats = new Set(input.storeInfo.categories);
-    const filteredFixtureDeals = fixture.deals.filter((d) => selectedCats.has(d.category));
-    const sourceDeals = filteredFixtureDeals.length > 0 ? filteredFixtureDeals : fixture.deals;
-
+  while (attempt <= MAX_AUTO_FIX_RETRIES) {
+    attempt += 1;
     await emit({
-      step: 'generate',
+      step: attempt === 1 ? 'generate' : 'retry',
       status: 'running',
-      message: '演示模式：正在装配样例货盘与作图卖点...',
-      progress: 55,
+      attempt,
+      message:
+        attempt === 1
+          ? `正在调用模型（${input.config.textModel}）生成结构化货盘方案...`
+          : `硬校验未通过（${lastErrors.length} 项错误），正在第 ${attempt - 1} 次自动回传修正...`,
+      progress: attempt === 1 ? 50 : 65 + (attempt - 1) * 10,
     });
-    await sleep(250);
+
+    const { draft } = await generatePlanDraft({
+      config: input.config,
+      storeInfo: input.storeInfo,
+      districtInfo: input.districtInfo,
+      params: input.params,
+      competitors: input.competitors,
+      previousDeals: attempt > 1 ? deals : undefined,
+      validationErrors: attempt > 1 ? lastErrors : undefined,
+    });
 
     deals = enrichDeals({
-      drafts: sourceDeals,
+      drafts: draft.deals,
       storeInfo: input.storeInfo,
       params: input.params,
-      competitors: input.competitors.length > 0 ? input.competitors : fixture.competitors,
+      competitors: input.competitors,
       config: input.config,
     });
-    differentiationStrategy = fixture.differentiationStrategy;
-  } else {
-    let attempt = 0;
-    let lastErrors: ReturnType<typeof validatePlan>['errors'] = [];
+    differentiationStrategy = draft.differentiationStrategy;
 
-    while (attempt <= MAX_AUTO_FIX_RETRIES) {
-      attempt += 1;
-      await emit({
-        step: attempt === 1 ? 'generate' : 'retry',
-        status: 'running',
-        attempt,
-        message:
-          attempt === 1
-            ? `正在调用模型（${input.config.textModel}）生成结构化货盘方案...`
-            : `硬校验未通过（${lastErrors.length} 项错误），正在第 ${attempt - 1} 次自动回传修正...`,
-        progress: attempt === 1 ? 50 : 65 + (attempt - 1) * 10,
-      });
+    await emit({
+      step: 'validate',
+      status: 'running',
+      attempt,
+      message: '正在执行代码硬校验（价格梯度、步骤时长、商家项目池、团单数量）...',
+      progress: 82,
+    });
 
-      const { draft } = await generatePlanDraft({
-        config: input.config,
-        storeInfo: input.storeInfo,
-        districtInfo: input.districtInfo,
-        params: input.params,
-        competitors: input.competitors,
-        previousDeals: attempt > 1 ? deals : undefined,
-        validationErrors: attempt > 1 ? lastErrors : undefined,
-      });
+    const validation = validatePlan({
+      storeInfo: input.storeInfo,
+      params: input.params,
+      competitors: input.competitors,
+      deals,
+      cityBenchmarks: input.config.cityBenchmarks,
+    });
 
-      deals = enrichDeals({
-        drafts: draft.deals,
-        storeInfo: input.storeInfo,
-        params: input.params,
-        competitors: input.competitors,
-        config: input.config,
-      });
-      differentiationStrategy = draft.differentiationStrategy;
-
-      await emit({
-        step: 'validate',
-        status: 'running',
-        attempt,
-        message: '正在执行代码硬校验（价格梯度、步骤时长、商家项目池、团单数量）...',
-        progress: 82,
-      });
-
-      const validation = validatePlan({
-        storeInfo: input.storeInfo,
-        params: input.params,
-        competitors: input.competitors,
-        deals,
-        cityBenchmarks: input.config.cityBenchmarks,
-      });
-
-      if (validation.valid) {
-        break;
-      }
-      lastErrors = validation.errors;
+    if (validation.valid) {
+      break;
     }
+    lastErrors = validation.errors;
   }
 
   const finalValidation = validatePlan({
@@ -193,7 +164,6 @@ export async function runGeneratePipeline(input: RunGeneratePipelineInput): Prom
     deals,
     differentiationStrategy,
     validation: finalValidation,
-    isDemo,
   });
 
   await emit({
@@ -216,54 +186,31 @@ export async function runRefinePipeline(input: {
   config: AppConfig;
   plan: Plan;
   instruction: string;
-  demoMode?: boolean;
 }): Promise<Plan> {
-  const isDemo = Boolean(input.demoMode) || !input.config.apiKey.trim();
-
-  let updatedDeals: Deal[];
-  let updatedStrategy = input.plan.differentiationStrategy;
-
-  if (isDemo) {
-    // 演示模式下的轻量指令响应：支持识别简单调价数字（如 "改 108"），便于无 Key 体验闭环
-    const priceMatch = input.instruction.match(/(?:改为?|调到?|优惠价\D*)(\d{2,4})/);
-    const targetPrice = priceMatch ? Number(priceMatch[1]) : null;
-    updatedDeals = input.plan.deals.map((deal, idx) => {
-      if (idx === 0 && targetPrice && targetPrice > 0) {
-        return computeDealDerived(
-          {
-            ...deal,
-            discountPrice: targetPrice,
-            retailPrice: Math.max(deal.retailPrice, targetPrice + 21),
-          },
-          input.plan.params.groupPriceDelta,
-          deal.id,
-        );
-      }
-      return deal;
-    });
-    updatedStrategy = [
-      ...input.plan.differentiationStrategy,
-      `[演示模式指令记录] ${input.instruction}`,
-    ];
-  } else {
-    const { draft } = await refinePlanDraft({
-      config: input.config,
-      storeInfo: input.plan.storeInfo,
-      deals: input.plan.deals,
-      differentiationStrategy: input.plan.differentiationStrategy,
-      instruction: input.instruction,
-    });
-    updatedDeals = enrichDeals({
-      drafts: draft.deals,
-      storeInfo: input.plan.storeInfo,
-      params: input.plan.params,
-      competitors: input.plan.competitors,
-      config: input.config,
-    });
-    if (draft.differentiationStrategy.length > 0) {
-      updatedStrategy = draft.differentiationStrategy;
-    }
+  if (!input.config.apiKey.trim()) {
+    throw new Error('未配置 API Key，请先点击右上角「模型与配置」填写接口信息');
   }
+
+  const { draft } = await refinePlanDraft({
+    config: input.config,
+    storeInfo: input.plan.storeInfo,
+    deals: input.plan.deals,
+    differentiationStrategy: input.plan.differentiationStrategy,
+    instruction: input.instruction,
+  });
+
+  const updatedDeals = enrichDeals({
+    drafts: draft.deals,
+    storeInfo: input.plan.storeInfo,
+    params: input.plan.params,
+    competitors: input.plan.competitors,
+    config: input.config,
+  });
+
+  const updatedStrategy =
+    draft.differentiationStrategy.length > 0
+      ? draft.differentiationStrategy
+      : input.plan.differentiationStrategy;
 
   const validation = validatePlan({
     storeInfo: input.plan.storeInfo,

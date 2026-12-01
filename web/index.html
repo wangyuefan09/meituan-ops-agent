@@ -7,233 +7,332 @@
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
-    <header class="topbar">
-      <div class="topbar-left">
-        <h1>美团新店智能出案工具</h1>
-        <span id="modeBadge" class="badge badge-demo">演示模式</span>
-      </div>
-      <div class="topbar-actions">
-        <label class="inline-check">
-          <input type="checkbox" id="demoModeToggle" checked />
-          <span>演示模式</span>
-        </label>
-        <select id="historySelect" class="select-sm" aria-label="历史方案">
-          <option value="">历史方案...</option>
-        </select>
-        <button id="loadDemoBtn" class="btn btn-secondary">载入演示样例</button>
-        <button id="openConfigBtn" class="btn btn-secondary">模型与配置</button>
-      </div>
-    </header>
-
-    <main class="container">
-      <!-- 1. 门店信息、商家项目池、商圈信息 -->
-      <section class="panel">
-        <div class="panel-header">
-          <h2>1. 门店信息、商圈与商家现有项目池</h2>
-          <span class="hint">商家能做什么，方案才写什么</span>
+    <div class="app-shell">
+      <!-- 顶部导航栏：标题 + 1-2-3-4 步进度条 + 历史/配置 -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <h1>美团新店出案</h1>
+          <button id="modelStatusBtn" type="button" class="status-pill status-warn" title="点击配置模型接口">
+            未配置模型
+          </button>
         </div>
 
-        <div class="grid-3">
-          <label class="field">
-            <span>门店名称 *</span>
-            <input id="storeName" type="text" placeholder="例：静浴云涧 · 瑜伽足疗 · 养生SPA" />
-          </label>
-          <label class="field">
-            <span>分店名</span>
-            <input id="branchName" type="text" placeholder="例：黄河路店" />
-          </label>
-          <div class="field">
-            <span>主营品类 *</span>
-            <div class="check-group" id="categoryGroup">
-              <label><input type="checkbox" value="足疗" checked /> 足疗</label>
-              <label><input type="checkbox" value="按摩" checked /> 按摩</label>
-              <label><input type="checkbox" value="SPA" checked /> SPA</label>
+        <nav class="stepper" aria-label="出案步骤">
+          <button type="button" class="step-tab active" data-step="1">
+            <span class="step-num">1</span>
+            <span class="step-label">门店与项目池</span>
+          </button>
+          <span class="step-arrow">›</span>
+          <button type="button" class="step-tab" data-step="2">
+            <span class="step-num">2</span>
+            <span class="step-label">竞品核对</span>
+          </button>
+          <span class="step-arrow">›</span>
+          <button type="button" class="step-tab" data-step="3">
+            <span class="step-num">3</span>
+            <span class="step-label">生成方案</span>
+          </button>
+          <span class="step-arrow">›</span>
+          <button type="button" class="step-tab" data-step="4">
+            <span class="step-num">4</span>
+            <span class="step-label">微调与导出</span>
+          </button>
+        </nav>
+
+        <div class="topbar-right">
+          <select id="historySelect" class="select-sm" aria-label="历史方案">
+            <option value="">历史方案...</option>
+          </select>
+          <button id="openConfigBtn" type="button" class="btn btn-secondary">模型与配置</button>
+        </div>
+      </header>
+
+      <!-- 单屏主舞台：每次只显示当前步骤 -->
+      <main class="stage">
+        <!-- 第 1 步：门店信息、商圈与商家现有项目池 -->
+        <section class="step-pane active" data-pane="1">
+          <div class="step1-layout">
+            <!-- 左栏：门店 + 商圈 -->
+            <div class="col-stack">
+              <div class="card">
+                <div class="card-head">
+                  <h2>门店基础信息</h2>
+                  <span class="hint">带 <span class="req">*</span> 为必填</span>
+                </div>
+                <div class="grid-3">
+                  <label class="field col-span-2">
+                    <span>门店名称 <span class="req">*</span></span>
+                    <input id="storeName" type="text" placeholder="例：静浴云涧 · 瑜伽足疗 · 养生SPA" />
+                  </label>
+                  <label class="field">
+                    <span>分店名</span>
+                    <input id="branchName" type="text" placeholder="例：黄河路店" />
+                  </label>
+                  <div class="field col-span-2">
+                    <span>主营品类 <span class="req">*</span></span>
+                    <div class="check-group" id="categoryGroup">
+                      <label><input type="checkbox" value="足疗" checked /> 足疗</label>
+                      <label><input type="checkbox" value="按摩" checked /> 按摩</label>
+                      <label><input type="checkbox" value="SPA" checked /> SPA</label>
+                    </div>
+                  </div>
+                  <label class="field">
+                    <span>技师人数</span>
+                    <input id="therapistCount" type="number" min="0" placeholder="例：14" />
+                  </label>
+                  <label class="field">
+                    <span>所在城市</span>
+                    <input id="city" type="text" placeholder="例：郑州" />
+                  </label>
+                  <label class="field">
+                    <span>城市等级</span>
+                    <select id="cityTier">
+                      <option value="一线">一线</option>
+                      <option value="新一线" selected>新一线</option>
+                      <option value="二线">二线</option>
+                      <option value="三线">三线</option>
+                      <option value="四线及以下">四线及以下</option>
+                    </select>
+                  </label>
+                  <label class="field">
+                    <span>房型配置</span>
+                    <input id="roomTypes" type="text" placeholder="单人间/双人间/足道包间" />
+                  </label>
+                  <label class="field col-span-3">
+                    <span>特色资源</span>
+                    <input id="highlights" type="text" placeholder="例：草本中药泡脚、植物精油调理、独立卫浴、免费简餐茶点" />
+                  </label>
+                </div>
+              </div>
+
+              <div class="card">
+                <div class="card-head">
+                  <h2>商圈信息</h2>
+                  <span class="hint">用于差异化策略与卖点话术</span>
+                </div>
+                <div class="grid-2">
+                  <label class="field">
+                    <span>商圈名称</span>
+                    <input id="districtName" type="text" placeholder="例：黄河路商圈" />
+                  </label>
+                  <label class="field">
+                    <span>主力客群（选填）</span>
+                    <input id="targetAudience" type="text" placeholder="例：周边白领及社区中高端客群" />
+                  </label>
+                  <div class="field col-span-2">
+                    <span>商圈类型（多选）</span>
+                    <div class="check-group" id="districtTypeGroup">
+                      <label><input type="checkbox" value="写字楼" /> 写字楼</label>
+                      <label><input type="checkbox" value="社区" /> 社区</label>
+                      <label><input type="checkbox" value="高校" /> 高校</label>
+                      <label><input type="checkbox" value="商场" /> 商场</label>
+                      <label><input type="checkbox" value="景区酒店" /> 景区酒店</label>
+                    </div>
+                  </div>
+                  <label class="field col-span-2">
+                    <span>商圈补充说明</span>
+                    <input id="districtNotes" type="text" placeholder="例：周边 3 家竞品主打 98 元引流款" />
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            <!-- 右栏：商家项目池 + 出案参数 -->
+            <div class="col-stack">
+              <div class="card card-grow">
+                <div class="card-head">
+                  <div>
+                    <h2>商家现有项目 / 价目表（选填）</h2>
+                    <span class="hint">填写后将严格按所列项目组合；留空则由 AI 结合品类与竞品自由发挥</span>
+                  </div>
+                  <label class="btn btn-secondary btn-file">
+                    拍照识图导入
+                    <input id="serviceImageInput" type="file" accept="image/*" multiple hidden />
+                  </label>
+                </div>
+                <textarea
+                  id="merchantServicesRaw"
+                  class="textarea-fill"
+                  placeholder="选填：粘贴商家现有项目（顿号/逗号/换行分隔）或拍照识图导入；留空则由 AI 自由发挥设计服务流程。&#10;示例：芳香沐足、肩颈按摩、足底按摩、背部按摩、全身精油SPA..."
+                ></textarea>
+              </div>
+
+              <div class="card">
+                <div class="card-head">
+                  <h2>出案参数（选填，留空按默认值）</h2>
+                  <span id="paramsHint" class="hint">默认：6~7 单，尾数 9/8</span>
+                </div>
+                <div class="params-grid" id="paramsGrid">
+                  <label class="field" data-param-cat="足疗">
+                    <span>足疗团单数</span>
+                    <input id="countFoot" type="number" min="0" placeholder="自动" />
+                  </label>
+                  <label class="field" data-param-cat="按摩">
+                    <span>按摩团单数</span>
+                    <input id="countMassage" type="number" min="0" placeholder="自动" />
+                  </label>
+                  <label class="field" data-param-cat="SPA">
+                    <span>SPA 团单数</span>
+                    <input id="countSpa" type="number" min="0" placeholder="自动" />
+                  </label>
+                  <label class="field">
+                    <span>门市价 - 团购价差值</span>
+                    <input id="groupPriceDelta" type="number" min="1" placeholder="默认 1" />
+                  </label>
+                </div>
+              </div>
             </div>
           </div>
-          <label class="field">
-            <span>所在城市</span>
-            <input id="city" type="text" placeholder="例：郑州" />
-          </label>
-          <label class="field">
-            <span>城市等级</span>
-            <select id="cityTier">
-              <option value="一线">一线</option>
-              <option value="新一线" selected>新一线</option>
-              <option value="二线">二线</option>
-              <option value="三线">三线</option>
-              <option value="四线及以下">四线及以下</option>
-            </select>
-          </label>
-          <label class="field">
-            <span>技师人数</span>
-            <input id="therapistCount" type="number" min="0" placeholder="例：14" />
-          </label>
-          <label class="field">
-            <span>房型配置</span>
-            <input id="roomTypes" type="text" placeholder="例：单人静谧房 / 双人私密房 / 足道包间" />
-          </label>
-          <label class="field col-span-2">
-            <span>特色资源</span>
-            <input id="highlights" type="text" placeholder="例：草本中药泡脚、植物精油调理、独立卫浴、免费简餐" />
-          </label>
-        </div>
+        </section>
 
-        <div class="divider"></div>
+        <!-- 第 2 步：竞品上传与核对（竞争门店为父级 -> 旗下项目为子级） -->
+        <section class="step-pane" data-pane="2">
+          <div class="step2-layout">
+            <div class="card step2-toolbar">
+              <div>
+                <h2>同商圈竞品数据（按竞品门店管理项目）</h2>
+                <span class="hint">左侧选择或新增竞品门店，右侧核对/编辑该门店下的团单项目；暂无竞品时按城市基准价兜底</span>
+              </div>
+              <div class="btn-row">
+                <select id="competitorLibSelect" class="select-sm" aria-label="商圈竞品库">
+                  <option value="">复用商圈竞品库...</option>
+                </select>
+                <label class="btn btn-secondary btn-file">
+                  上传竞品截图（自动切片）
+                  <input id="competitorImageInput" type="file" accept="image/*" multiple hidden />
+                </label>
+                <label class="btn btn-secondary btn-file">
+                  上传美团录屏（抽帧）
+                  <input id="competitorVideoInput" type="file" accept="video/*" hidden />
+                </label>
+                <button id="addCompetitorShopBtn" type="button" class="btn btn-secondary">+ 新增竞品门店</button>
+                <button id="saveCompetitorLibBtn" type="button" class="btn btn-secondary">保存到商圈库</button>
+              </div>
+            </div>
 
-        <div class="grid-3">
-          <label class="field">
-            <span>商圈名称</span>
-            <input id="districtName" type="text" placeholder="例：黄河路商圈" />
-          </label>
-          <div class="field col-span-2">
-            <span>商圈类型（多选）</span>
-            <div class="check-group" id="districtTypeGroup">
-              <label><input type="checkbox" value="写字楼" /> 写字楼</label>
-              <label><input type="checkbox" value="社区" /> 社区</label>
-              <label><input type="checkbox" value="高校" /> 高校</label>
-              <label><input type="checkbox" value="商场" /> 商场</label>
-              <label><input type="checkbox" value="景区酒店" /> 景区酒店</label>
+            <div id="competitorNotice" class="notice hidden"></div>
+
+            <div class="step2-body">
+              <!-- 左栏：竞争门店（父级） -->
+              <aside class="card step2-sidebar">
+                <div class="card-head" style="margin-bottom: 8px">
+                  <h2 id="competitorShopCountTitle">竞争门店 (0)</h2>
+                  <button id="addCompetitorShopSideBtn" type="button" class="btn btn-secondary" style="padding: 3px 8px; font-size: 12px">
+                    + 新增门店
+                  </button>
+                </div>
+                <div id="competitorShopList" class="shop-list"></div>
+              </aside>
+
+              <!-- 右栏：当前门店旗下项目（子级） -->
+              <div class="card step2-detail" id="competitorShopDetail"></div>
             </div>
           </div>
-          <label class="field">
-            <span>主力客群（选填）</span>
-            <input id="targetAudience" type="text" placeholder="例：周边白领及社区中高端客群" />
-          </label>
-          <label class="field col-span-2">
-            <span>商圈补充说明</span>
-            <input id="districtNotes" type="text" placeholder="例：周边 3 家竞品主打 98 元引流款" />
-          </label>
-        </div>
+        </section>
 
-        <div class="divider"></div>
+        <!-- 第 3 步：生成货盘方案 -->
+        <section class="step-pane" data-pane="3">
+          <div class="step3-layout">
+            <div class="summary-strip" id="generateSummary"></div>
 
-        <div class="sub-header">
-          <h3>商家现有项目 / 价目表（项目池）</h3>
-          <div class="btn-row">
-            <label class="btn btn-secondary btn-file">
-              拍照/截图识图导入
-              <input id="serviceImageInput" type="file" accept="image/*" multiple hidden />
-            </label>
+            <div class="card card-grow generate-console">
+              <div class="generate-hero">
+                <div>
+                  <h2>固定流水线智能生成</h2>
+                  <p class="hint">
+                    步骤：计算价格基准区间 → 模型结构化生成 → 代码计算派生字段 → 硬校验（不通过最多自动修正 2 次）
+                  </p>
+                </div>
+                <div class="btn-row">
+                  <button id="generateBtn" type="button" class="btn btn-primary btn-lg">
+                    开始生成货盘方案
+                  </button>
+                </div>
+              </div>
+
+              <div class="progress-wrap">
+                <div class="progress-meta">
+                  <span id="progressStatusText">准备就绪，点击上方按钮开始生成</span>
+                  <strong id="progressPercentText">0%</strong>
+                </div>
+                <div class="progress-bar-track">
+                  <div id="progressBarFill" class="progress-bar-fill" style="width: 0%"></div>
+                </div>
+              </div>
+
+              <div class="log-box">
+                <ul id="progressLog" class="progress-log">
+                  <li class="log-placeholder">点击「开始生成货盘方案」后，这里将实时推送每一步执行状态与校验结果。</li>
+                </ul>
+              </div>
+            </div>
           </div>
-        </div>
-        <textarea
-          id="merchantServicesRaw"
-          rows="3"
-          placeholder="可直接粘贴商家现有项目（用顿号、逗号或换行分隔），或点击上方按钮上传价目表照片识图提取..."
-        ></textarea>
+        </section>
 
-        <details class="advanced-box">
-          <summary>高级出案参数（选填，不填按默认值：多品类 6~7 单 / 仅 SPA 4~5 单，门市尾数 9，优惠尾数 8）</summary>
-          <div class="grid-4" style="margin-top: 12px">
-            <label class="field">
-              <span>足疗团单数</span>
-              <input id="countFoot" type="number" min="0" placeholder="自动" />
-            </label>
-            <label class="field">
-              <span>按摩团单数</span>
-              <input id="countMassage" type="number" min="0" placeholder="自动" />
-            </label>
-            <label class="field">
-              <span>SPA 团单数</span>
-              <input id="countSpa" type="number" min="0" placeholder="自动" />
-            </label>
-            <label class="field">
-              <span>团购价 = 门市价 -</span>
-              <input id="groupPriceDelta" type="number" min="1" value="1" />
-            </label>
+        <!-- 第 4 步：方案微调、一句话修改与导出（主从双栏单屏布局） -->
+        <section class="step-pane" data-pane="4">
+          <div class="step4-layout">
+            <!-- 顶部紧凑工具栏 -->
+            <div class="step4-toolbar card">
+              <div class="step4-title-wrap">
+                <h2 id="resultStoreTitle">尚未生成方案</h2>
+                <button id="validationPill" type="button" class="status-pill status-neutral">
+                  等待方案
+                </button>
+              </div>
+              <div class="step4-refine-wrap">
+                <input
+                  id="refineInput"
+                  type="text"
+                  placeholder="一句话修改方案，例：70分钟足疗优惠价改108，去掉胳膊按摩加到足底"
+                />
+                <button id="refineBtn" type="button" class="btn btn-secondary">应用修改</button>
+              </div>
+              <div class="btn-row">
+                <button id="savePlanBtn" type="button" class="btn btn-secondary">保存并校验</button>
+                <button id="exportExcelBtn" type="button" class="btn btn-primary">导出 .xlsx</button>
+              </div>
+            </div>
+
+            <!-- 主从双栏内容区 -->
+            <div class="step4-body">
+              <!-- 左栏：团单清单 / 校验详情 / 差异化策略 -->
+              <aside class="card step4-sidebar">
+                <div class="sub-tabs" id="sidebarTabs">
+                  <button type="button" class="sub-tab active" data-side-tab="deals">团单列表</button>
+                  <button type="button" class="sub-tab" data-side-tab="validation">校验详情</button>
+                  <button type="button" class="sub-tab" data-side-tab="strategy">差异化策略</button>
+                </div>
+
+                <div class="side-panel active" data-side-panel="deals">
+                  <div id="dealListContainer" class="deal-list"></div>
+                </div>
+
+                <div class="side-panel" data-side-panel="validation">
+                  <div id="validationBox" class="validation-list"></div>
+                </div>
+
+                <div class="side-panel" data-side-panel="strategy">
+                  <ul id="strategyList" class="strategy-list"></ul>
+                </div>
+              </aside>
+
+              <!-- 右栏：当前选中团单的精细编辑区 -->
+              <div class="card step4-editor" id="dealEditorPane">
+                <div class="empty-state">请先在第 3 步生成方案，或在右上角选择一个历史方案。</div>
+              </div>
+            </div>
           </div>
-        </details>
-      </section>
+        </section>
+      </main>
 
-      <!-- 2. 竞品上传与核对表 -->
-      <section class="panel">
-        <div class="panel-header">
-          <h2>2. 同商圈竞品数据（识图提取与核对）</h2>
-          <div class="btn-row">
-            <select id="competitorLibSelect" class="select-sm" aria-label="商圈竞品库">
-              <option value="">复用商圈竞品库...</option>
-            </select>
-            <label class="btn btn-secondary btn-file">
-              上传竞品截图（自动长图切片）
-              <input id="competitorImageInput" type="file" accept="image/*" multiple hidden />
-            </label>
-            <label class="btn btn-secondary btn-file">
-              上传美团录屏（ffmpeg 抽帧）
-              <input id="competitorVideoInput" type="file" accept="video/*" hidden />
-            </label>
-            <button id="addCompetitorRowBtn" class="btn btn-secondary">+ 手动新增</button>
-            <button id="saveCompetitorLibBtn" class="btn btn-secondary">保存到商圈库</button>
-          </div>
-        </div>
-        <div id="competitorNotice" class="notice hidden"></div>
-        <div class="table-wrap">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>品类</th>
-                <th>竞品店名</th>
-                <th>团单名称</th>
-                <th>时长(分)</th>
-                <th>门市价</th>
-                <th>到手价</th>
-                <th>销量</th>
-                <th>操作</th>
-              </tr>
-            </thead>
-            <tbody id="competitorTableBody"></tbody>
-          </table>
-        </div>
-      </section>
-
-      <!-- 3. 生成触发与实时进度 -->
-      <section class="panel action-panel">
-        <div class="action-bar">
-          <div>
-            <h2>3. 一键生成货盘方案</h2>
-            <p class="hint">固定流水线：计算参考价基准 → 结构化生成 → 派生字段计算 → 代码硬校验（不通过自动修正）</p>
-          </div>
-          <button id="generateBtn" class="btn btn-primary btn-lg">开始生成货盘方案</button>
-        </div>
-        <div id="progressArea" class="progress-area hidden">
-          <div class="progress-bar-track">
-            <div id="progressBarFill" class="progress-bar-fill" style="width: 0%"></div>
-          </div>
-          <ul id="progressLog" class="progress-log"></ul>
-        </div>
-      </section>
-
-      <!-- 4. 方案预览、微调、一句话修改与导出 -->
-      <section id="resultSection" class="panel hidden">
-        <div class="panel-header">
-          <div>
-            <h2 id="resultStoreTitle">4. 货盘方案预览与微调</h2>
-            <span id="resultMeta" class="hint"></span>
-          </div>
-          <div class="btn-row">
-            <button id="savePlanBtn" class="btn btn-secondary">保存微调并校验</button>
-            <button id="exportExcelBtn" class="btn btn-primary">导出 1:1 模板 .xlsx</button>
-          </div>
-        </div>
-
-        <div id="validationBox" class="validation-box"></div>
-
-        <div class="refine-bar">
-          <input
-            id="refineInput"
-            type="text"
-            placeholder="一句话修改方案，例：70分钟足疗优惠价改 108，去掉胳膊按摩把时长加到足底"
-          />
-          <button id="refineBtn" class="btn btn-secondary">应用修改</button>
-        </div>
-
-        <div id="dealsGrid" class="deals-grid"></div>
-
-        <div class="strategy-box">
-          <h3>商圈差异化切入策略（导出至 Sheet 2）</h3>
-          <ul id="strategyList"></ul>
-        </div>
-      </section>
-    </main>
+      <!-- 底部固定步骤切换栏 -->
+      <footer class="wizard-footer">
+        <button id="prevStepBtn" type="button" class="btn btn-secondary" disabled>← 上一步</button>
+        <span id="footerHint" class="hint">第 1 步 / 共 4 步 · 填写门店信息与项目池</span>
+        <button id="nextStepBtn" type="button" class="btn btn-primary">下一步：竞品核对 →</button>
+      </footer>
+    </div>
 
     <!-- 配置与连接测试弹窗 -->
     <dialog id="configDialog" class="dialog">
@@ -276,6 +375,19 @@
         </div>
       </form>
     </dialog>
+
+    <div id="loadingOverlay" class="loading-overlay hidden" role="status" aria-live="polite">
+      <div class="loading-card">
+        <div class="spinner"></div>
+        <div class="loading-text" style="flex: 1">
+          <strong id="loadingTitle">大模型处理中...</strong>
+          <span id="loadingSub" class="hint">请稍候，已等待 0s</span>
+        </div>
+        <button id="cancelLoadingBtn" type="button" class="btn btn-secondary hidden" style="padding: 4px 10px; font-size: 12px">
+          取消
+        </button>
+      </div>
+    </div>
 
     <div id="toast" class="toast hidden"></div>
     <script type="module" src="/app.js"></script>

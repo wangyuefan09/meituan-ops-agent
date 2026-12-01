@@ -106,7 +106,6 @@ export function listPlans(): Array<{
   createdAt: string;
   updatedAt: string;
   dealCount: number;
-  isDemo: boolean;
 }> {
   ensureDataDirs();
   const files = readdirSync(PLANS_DIR).filter((f) => f.endsWith('.json'));
@@ -120,7 +119,6 @@ export function listPlans(): Array<{
           createdAt: plan.createdAt,
           updatedAt: plan.updatedAt,
           dealCount: plan.deals.length,
-          isDemo: plan.isDemo,
         };
       } catch {
         return null;

@@ -7,10 +7,12 @@ import { TMP_DIR, ensureDataDirs } from '../store/store.js';
 const execFileAsync = promisify(execFile);
 
 export interface ExtractFramesOptions {
-  /** 每秒抽取帧数，默认 1 */
+  /** 每秒抽取帧数，默认 0.6（约每 1.67 秒 1 帧，减少滑动列表的大量重叠帧） */
   fps?: number;
-  /** 最大保留帧数，避免超长录屏消耗过多 Token，默认 20 */
+  /** 最大保留帧数，默认 12 帧（3 批并发识图，兼顾完整度与速度） */
   maxFrames?: number;
+  /** 最大输出宽度，默认 720px（保证美团小字清晰的同时显著减少视觉 Token 与传输耗时） */
+  maxWidth?: number;
 }
 
 export interface ExtractedFrame {
@@ -21,17 +23,18 @@ export interface ExtractedFrame {
 
 /**
  * 使用本机 ffmpeg 从竞品录屏抽帧并去重：
- * - `fps=1` 每秒抽 1 帧
+ * - `fps=0.6` 约每 1.67 秒抽 1 帧
  * - `mpdecimate` 自动去除静止或高度相似帧
- * - 输出高清晰度 JPEG 并转为 base64 dataUrl 供多模态识图使用
+ * - 缩放到最大 720px 宽并输出 JPEG
  */
 export async function extractKeyFramesFromVideo(
   videoPath: string,
   options: ExtractFramesOptions = {},
 ): Promise<ExtractedFrame[]> {
   ensureDataDirs();
-  const fps = options.fps ?? 1;
-  const maxFrames = options.maxFrames ?? 20;
+  const fps = options.fps ?? 0.6;
+  const maxFrames = options.maxFrames ?? 12;
+  const maxWidth = options.maxWidth ?? 720;
   const jobDir = join(TMP_DIR, `frames_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`);
   mkdirSync(jobDir, { recursive: true });
 
@@ -39,24 +42,35 @@ export async function extractKeyFramesFromVideo(
 
   try {
     await execFileAsync('ffmpeg', [
+      '-hide_banner',
+      '-loglevel',
+      'error',
       '-y',
       '-i',
       videoPath,
       '-vf',
-      `fps=${fps},mpdecimate=hi=768:lo=320:frac=0.33,scale='min(1080,iw)':-2`,
-      '-vsync',
+      `fps=${fps},mpdecimate=hi=768:lo=320:frac=0.33,scale='min(${maxWidth},iw)':-2`,
+      '-fps_mode',
       'vfr',
       '-q:v',
-      '3',
+      '5',
       outPattern,
     ]);
 
-    const files = readdirSync(jobDir)
+    const allFiles = readdirSync(jobDir)
       .filter((f) => f.endsWith('.jpg'))
-      .sort()
-      .slice(0, maxFrames);
+      .sort();
 
-    return files.map((filename) => {
+    // 若抽帧总数超过上限，均匀采样保留首尾与中间帧（避免只截断前半段导致漏掉底部团单）
+    const selectedFiles =
+      allFiles.length <= maxFrames
+        ? allFiles
+        : Array.from({ length: maxFrames }, (_, i) => {
+            const idx = Math.round((i * (allFiles.length - 1)) / (maxFrames - 1));
+            return allFiles[idx]!;
+          });
+
+    return selectedFiles.map((filename) => {
       const buf = readFileSync(join(jobDir, filename));
       return {
         filename,

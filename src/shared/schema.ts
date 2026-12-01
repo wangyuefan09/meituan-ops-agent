@@ -180,7 +180,6 @@ export const PlanSchema = z.object({
   deals: z.array(DealSchema),
   differentiationStrategy: z.array(z.string()).default([]),
   validation: ValidationResultSchema.optional(),
-  isDemo: z.boolean().default(false),
 });
 export type Plan = z.infer<typeof PlanSchema>;
 
@@ -209,7 +208,7 @@ export const AppConfigSchema = z.object({
   visionModel: z.string().default('gpt-4o'),
   textModel: z.string().default('gpt-4o'),
   accessPasscode: z.string().default(''),
-  port: z.number().int().min(1).max(65535).default(3000),
+  port: z.number().int().min(1).max(65535).default(4000),
   defaultParams: PlanParamsSchema.default({}),
   cityBenchmarks: CityBenchmarkPerMinuteSchema.default(DEFAULT_CITY_BENCHMARKS),
 });

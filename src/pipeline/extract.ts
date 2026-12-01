@@ -1,8 +1,11 @@
 import { z } from 'zod';
 import { extractKeyFramesFromVideo } from '../media/frames.js';
 import {
-  CompetitorDealSchema,
-  MerchantServiceItemSchema,
+  deduplicateCompetitorDeals,
+  isLikelySameShop,
+} from '../shared/competitor.js';
+import {
+  CategorySchema,
   type AppConfig,
   type CompetitorDeal,
   type MerchantServiceItem,
@@ -13,73 +16,149 @@ import {
   EXTRACT_SERVICES_SYSTEM_PROMPT,
 } from './prompts.js';
 
+/**
+ * 严格兼容 OpenAI Structured Outputs（json_schema strict）的专用 Schema：
+ * 所有字段均必填，不使用 .optional() / .default()，可空字段一律使用 .nullable()
+ */
+const StrictCompetitorDealSchema = z.object({
+  shopName: z.string(),
+  dealTitle: z.string(),
+  category: CategorySchema,
+  durationMinutes: z.number().int().nullable(),
+  retailPrice: z.number().nullable(),
+  groupPrice: z.number().nullable(),
+  discountPrice: z.number().nullable(),
+  steps: z.array(z.string()),
+  salesVolume: z.string(),
+  note: z.string(),
+});
+
 const CompetitorExtractOutputSchema = z.object({
-  deals: z.array(CompetitorDealSchema),
+  deals: z.array(StrictCompetitorDealSchema),
+});
+
+const StrictMerchantServiceSchema = z.object({
+  name: z.string(),
+  category: CategorySchema.nullable(),
+  durationMinutes: z.number().int().nullable(),
+  price: z.number().nullable(),
+  note: z.string(),
 });
 
 const MerchantServiceExtractOutputSchema = z.object({
-  services: z.array(MerchantServiceItemSchema),
+  services: z.array(StrictMerchantServiceSchema),
 });
 
-function buildImageContentParts(promptText: string, imageDataUrls: string[]): ChatContentPart[] {
+function buildImageContentParts(
+  promptText: string,
+  imageDataUrls: string[],
+  detail: 'auto' | 'low' | 'high' = 'auto',
+): ChatContentPart[] {
   const parts: ChatContentPart[] = [{ type: 'text', text: promptText }];
   for (const url of imageDataUrls) {
     parts.push({
       type: 'image_url',
-      image_url: { url, detail: 'high' },
+      image_url: { url, detail },
     });
   }
   return parts;
 }
 
-/** 按店名 + 团单名去重合并多个切片/帧中识别出的竞品团单 */
-export function deduplicateCompetitorDeals(deals: CompetitorDeal[]): CompetitorDeal[] {
-  const map = new Map<string, CompetitorDeal>();
+export { deduplicateCompetitorDeals, isLikelySameShop };
 
-  for (const deal of deals) {
-    const key = `${deal.shopName.trim().toLowerCase()}::${deal.dealTitle.trim().toLowerCase()}`;
-    const existing = map.get(key);
-    if (!existing) {
-      map.set(key, {
-        ...deal,
-        id: deal.id ?? `comp-${map.size + 1}`,
-      });
+/**
+ * 归一同一门店的不同简称：
+ * - assumeSingleShop=true（单段录屏场景）：默认录屏滑的是同一家店，统一归并到最完整有效店名
+ * - assumeSingleShop=false（多图场景）：将疑似同店简称归并到更完整的店名
+ */
+export function normalizeShopNames(
+  deals: CompetitorDeal[],
+  assumeSingleShop = false,
+): CompetitorDeal[] {
+  if (deals.length <= 1) return deals;
+
+  const validNames = Array.from(
+    new Set(deals.map((d) => d.shopName.trim()).filter((n) => n && n !== '未命名竞品门店')),
+  ).sort((a, b) => b.length - a.length);
+
+  if (validNames.length === 0) return deals;
+
+  if (assumeSingleShop) {
+    const primaryName = validNames[0]!;
+    return deals.map((d) => ({
+      ...d,
+      shopName: primaryName,
+    }));
+  }
+
+  // 多图模式：按最完整店名作为规范名，合并简称
+  const canonicals: string[] = [];
+  const mapping = new Map<string, string>();
+
+  for (const name of validNames) {
+    const matched = canonicals.find((c) => isLikelySameShop(c, name));
+    if (matched) {
+      mapping.set(name, matched);
     } else {
-      map.set(key, {
-        ...existing,
-        durationMinutes: existing.durationMinutes ?? deal.durationMinutes,
-        retailPrice: existing.retailPrice ?? deal.retailPrice,
-        groupPrice: existing.groupPrice ?? deal.groupPrice,
-        discountPrice: existing.discountPrice ?? deal.discountPrice,
-        salesVolume: existing.salesVolume || deal.salesVolume,
-        steps: Array.from(new Set([...existing.steps, ...deal.steps])),
-        note: existing.note || deal.note,
-      });
+      canonicals.push(name);
+      mapping.set(name, name);
     }
   }
 
-  return Array.from(map.values());
+  return deals.map((d) => {
+    const raw = d.shopName.trim();
+    const mapped = mapping.get(raw) ?? (raw || canonicals[0] || '未命名竞品门店');
+    return { ...d, shopName: mapped };
+  });
+}
+
+function toPositiveOrNull(val: number | null): number | null {
+  return typeof val === 'number' && val > 0 ? val : null;
+}
+
+/** 限制最大并发数执行异步任务 */
+async function runWithConcurrency<T, R>(
+  items: T[],
+  concurrency: number,
+  worker: (item: T, index: number) => Promise<R>,
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let cursor = 0;
+
+  async function next(): Promise<void> {
+    while (cursor < items.length) {
+      const idx = cursor++;
+      results[idx] = await worker(items[idx]!, idx);
+    }
+  }
+
+  const workers = Array.from({ length: Math.min(concurrency, items.length) }, () => next());
+  await Promise.all(workers);
+  return results;
 }
 
 /**
- * 识图提取竞品团单（支持多张切片，分批送入多模态模型避免单次图片过多）
+ * 识图提取竞品团单（分批并发调用多模态模型，随后统一门店全称并模糊去重）
  */
 export async function extractCompetitorsFromImages(
   imageDataUrls: string[],
   config: AppConfig,
-  batchSize = 4,
+  options: { batchSize?: number; concurrency?: number; assumeSingleShop?: boolean } = {},
 ): Promise<{ deals: CompetitorDeal[]; mode: 'json_schema' | 'json_fallback'; batchCount: number }> {
   if (imageDataUrls.length === 0) {
     return { deals: [], mode: 'json_schema', batchCount: 0 };
   }
 
-  const collected: CompetitorDeal[] = [];
-  let lastMode: 'json_schema' | 'json_fallback' = 'json_schema';
-  let batchCount = 0;
-
+  const batchSize = options.batchSize ?? 4;
+  const concurrency = options.concurrency ?? 4;
+  const batches: string[][] = [];
   for (let i = 0; i < imageDataUrls.length; i += batchSize) {
-    batchCount += 1;
-    const batch = imageDataUrls.slice(i, i + batchSize);
+    batches.push(imageDataUrls.slice(i, i + batchSize));
+  }
+
+  const totalStart = Date.now();
+  const batchResults = await runWithConcurrency(batches, concurrency, async (batch, idx) => {
+    const batchStart = Date.now();
     const { data, mode } = await callStructuredLLM({
       config,
       model: config.visionModel,
@@ -87,23 +166,54 @@ export async function extractCompetitorsFromImages(
       schema: CompetitorExtractOutputSchema,
       systemPrompt: EXTRACT_COMPETITORS_SYSTEM_PROMPT,
       userContent: buildImageContentParts(
-        `请提取这 ${batch.length} 张美团竞品截图/视频帧中的所有团单信息（第 ${batchCount} 批）。`,
+        `请提取这 ${batch.length} 张美团竞品截图/视频帧中的所有完整团单信息（第 ${idx + 1}/${batches.length} 批）。`,
         batch,
+        'auto',
       ),
       temperature: 0.1,
     });
-    lastMode = mode;
-    collected.push(...data.deals);
+    console.log(
+      `[竞品识图] 第 ${idx + 1}/${batches.length} 批（${batch.length}张）完成，耗时 ${((Date.now() - batchStart) / 1000).toFixed(1)}s，提取 ${data.deals.length} 条（${mode}）`,
+    );
+    return { deals: data.deals, mode };
+  });
+
+  const collected: CompetitorDeal[] = [];
+  let lastMode: 'json_schema' | 'json_fallback' = 'json_schema';
+
+  for (const res of batchResults) {
+    lastMode = res.mode;
+    for (const raw of res.deals) {
+      if (!raw.dealTitle.trim()) continue;
+      collected.push({
+        shopName: raw.shopName.trim() || '未命名竞品门店',
+        dealTitle: raw.dealTitle.trim(),
+        category: raw.category,
+        durationMinutes: toPositiveOrNull(raw.durationMinutes),
+        retailPrice: toPositiveOrNull(raw.retailPrice),
+        groupPrice: toPositiveOrNull(raw.groupPrice),
+        discountPrice: toPositiveOrNull(raw.discountPrice),
+        steps: raw.steps.map((s) => s.trim()).filter(Boolean),
+        salesVolume: raw.salesVolume.trim(),
+        note: raw.note.trim(),
+      });
+    }
   }
 
+  const normalized = normalizeShopNames(collected, Boolean(options.assumeSingleShop));
+  const deduped = deduplicateCompetitorDeals(normalized);
+  console.log(
+    `[竞品识图] 全部 ${batches.length} 批并发完成，总耗时 ${((Date.now() - totalStart) / 1000).toFixed(1)}s，去重后 ${deduped.length} 条`,
+  );
+
   return {
-    deals: deduplicateCompetitorDeals(collected),
+    deals: deduped,
     mode: lastMode,
-    batchCount,
+    batchCount: batches.length,
   };
 }
 
-/** 从录屏视频抽帧并识图提取竞品团单 */
+/** 从录屏视频抽帧并识图提取竞品团单（单段录屏默认归属同一门店并归一全称） */
 export async function extractCompetitorsFromVideo(
   videoPath: string,
   config: AppConfig,
@@ -112,7 +222,11 @@ export async function extractCompetitorsFromVideo(
   frameCount: number;
   mode: 'json_schema' | 'json_fallback';
 }> {
+  const frameStart = Date.now();
   const frames = await extractKeyFramesFromVideo(videoPath);
+  console.log(
+    `[录屏抽帧] 去重采样得到 ${frames.length} 帧，耗时 ${((Date.now() - frameStart) / 1000).toFixed(1)}s`,
+  );
   if (frames.length === 0) {
     return { deals: [], frameCount: 0, mode: 'json_schema' };
   }
@@ -120,6 +234,7 @@ export async function extractCompetitorsFromVideo(
   const result = await extractCompetitorsFromImages(
     frames.map((f) => f.dataUrl),
     config,
+    { assumeSingleShop: true },
   );
   return {
     deals: result.deals,
@@ -150,14 +265,20 @@ export async function extractMerchantServicesFromImages(
     temperature: 0.1,
   });
 
-  // 按名称去重
   const seen = new Set<string>();
-  const unique = data.services.filter((item) => {
+  const unique: MerchantServiceItem[] = [];
+  for (const item of data.services) {
     const key = item.name.trim();
-    if (!key || seen.has(key)) return false;
+    if (!key || seen.has(key)) continue;
     seen.add(key);
-    return true;
-  });
+    unique.push({
+      name: key,
+      category: item.category ?? undefined,
+      durationMinutes: toPositiveOrNull(item.durationMinutes),
+      price: toPositiveOrNull(item.price),
+      note: item.note.trim() || undefined,
+    });
+  }
 
   return { services: unique, mode };
 }

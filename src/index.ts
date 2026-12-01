@@ -20,11 +20,9 @@ import {
   DealDraftSchema,
   DistrictInfoSchema,
   PlanParamsSchema,
-  PlanSchema,
   StoreInfoSchema,
   computeDealDerived,
   formatStoreHeader,
-  type Plan,
 } from './shared/schema.js';
 import {
   TMP_DIR,
@@ -32,7 +30,6 @@ import {
   getPlan,
   listCompetitorLibraries,
   listPlans,
-  loadFixtureJson,
   readConfig,
   saveCompetitorLibrary,
   savePlan,
@@ -67,6 +64,8 @@ app.get('/api/health', (c) => {
     ok: true,
     requiresPasscode: config.accessPasscode.trim().length > 0,
     hasApiKey: config.apiKey.trim().length > 0,
+    textModel: config.textModel,
+    visionModel: config.visionModel,
   });
 });
 
@@ -99,27 +98,14 @@ app.post('/api/config/test', async (c) => {
   }
 });
 
-// 演示模式样例数据
-app.get('/api/demo-fixture', (c) => {
-  const fixture = PlanSchema.parse(loadFixtureJson<Plan>('demo-plan.json'));
-  return c.json(fixture);
-});
-
 // 竞品识图提取（支持切片数组 JSON 或录屏 multipart 上传）
 app.post('/api/extract/competitors', async (c) => {
   const config = readConfig();
-  const contentType = c.req.header('content-type') ?? '';
-  const demoMode = c.req.query('demo') === '1' || !config.apiKey.trim();
-
-  if (demoMode) {
-    const fixture = PlanSchema.parse(loadFixtureJson<Plan>('demo-plan.json'));
-    return c.json({
-      deals: fixture.competitors,
-      isDemo: true,
-      message: '演示模式：已载入样例商圈竞品数据',
-    });
+  if (!config.apiKey.trim()) {
+    return c.json({ error: '未配置 API Key，请先点击右上角「模型与配置」填写接口信息' }, 400);
   }
 
+  const contentType = c.req.header('content-type') ?? '';
   try {
     if (contentType.includes('multipart/form-data')) {
       const formData = await c.req.formData();
@@ -133,7 +119,7 @@ app.post('/api/extract/competitors', async (c) => {
       writeFileSync(tmpPath, Buffer.from(arrayBuf));
       try {
         const result = await extractCompetitorsFromVideo(tmpPath, config);
-        return c.json({ ...result, isDemo: false });
+        return c.json(result);
       } finally {
         if (existsSync(tmpPath)) rmSync(tmpPath, { force: true });
       }
@@ -142,7 +128,7 @@ app.post('/api/extract/competitors', async (c) => {
     const body = await c.req.json();
     const parsed = z.object({ images: z.array(z.string().min(1)).min(1) }).parse(body);
     const result = await extractCompetitorsFromImages(parsed.images, config);
-    return c.json({ ...result, isDemo: false });
+    return c.json(result);
   } catch (err) {
     return c.json({ error: err instanceof Error ? err.message : String(err) }, 400);
   }
@@ -151,22 +137,15 @@ app.post('/api/extract/competitors', async (c) => {
 // 商家价目表拍照识图提取
 app.post('/api/extract/services', async (c) => {
   const config = readConfig();
-  const demoMode = c.req.query('demo') === '1' || !config.apiKey.trim();
-
-  if (demoMode) {
-    const fixture = PlanSchema.parse(loadFixtureJson<Plan>('demo-plan.json'));
-    return c.json({
-      services: fixture.storeInfo.merchantServices,
-      isDemo: true,
-      message: '演示模式：已载入样例商家项目池',
-    });
+  if (!config.apiKey.trim()) {
+    return c.json({ error: '未配置 API Key，请先点击右上角「模型与配置」填写接口信息' }, 400);
   }
 
   try {
     const body = await c.req.json();
     const parsed = z.object({ images: z.array(z.string().min(1)).min(1) }).parse(body);
     const result = await extractMerchantServicesFromImages(parsed.images, config);
-    return c.json({ ...result, isDemo: false });
+    return c.json(result);
   } catch (err) {
     return c.json({ error: err instanceof Error ? err.message : String(err) }, 400);
   }
@@ -200,11 +179,14 @@ const GenerateRequestSchema = z.object({
   districtInfo: DistrictInfoSchema.default({}),
   params: PlanParamsSchema.default({}),
   competitors: z.array(CompetitorDealSchema).default([]),
-  demoMode: z.boolean().optional(),
 });
 
 app.post('/api/plans/generate', async (c) => {
   const config = readConfig();
+  if (!config.apiKey.trim()) {
+    return c.json({ error: '未配置 API Key，请先点击右上角「模型与配置」填写接口信息' }, 400);
+  }
+
   let parsed: z.infer<typeof GenerateRequestSchema>;
   try {
     parsed = GenerateRequestSchema.parse(await c.req.json());
@@ -227,7 +209,6 @@ app.post('/api/plans/generate', async (c) => {
         districtInfo: parsed.districtInfo,
         params: { ...config.defaultParams, ...parsed.params },
         competitors: parsed.competitors,
-        demoMode: parsed.demoMode,
         onProgress: (evt) => send(evt),
       });
     } catch (err) {
@@ -302,10 +283,9 @@ app.post('/api/plans/:id/refine', async (c) => {
 
   try {
     const body = await c.req.json();
-    const { instruction, demoMode } = z
+    const { instruction } = z
       .object({
         instruction: z.string().min(1, '请输入修改指令'),
-        demoMode: z.boolean().optional(),
       })
       .parse(body);
     const config = readConfig();
@@ -313,7 +293,6 @@ app.post('/api/plans/:id/refine', async (c) => {
       config,
       plan: existing,
       instruction,
-      demoMode,
     });
     return c.json(updated);
   } catch (err) {
@@ -380,7 +359,7 @@ const isMainModule = process.argv[1]?.endsWith('index.ts') || process.argv[1]?.e
 
 if (isMainModule) {
   const config = readConfig();
-  const port = Number(process.env.PORT ?? config.port ?? 3000);
+  const port = Number(process.env.PORT ?? config.port ?? 4000);
 
   serve(
     {
@@ -395,7 +374,7 @@ if (isMainModule) {
         console.log(`- 局域网访问: http://${ip}:${info.port}`);
       }
       console.log(
-        `- 运行状态: ${config.apiKey.trim() ? `已配置模型 (${config.textModel})` : '未配置 API Key（默认演示模式可用）'} | 访问口令: ${config.accessPasscode.trim() ? '已开启' : '未开启'}\n`,
+        `- 运行状态: ${config.apiKey.trim() ? `已配置模型 (${config.textModel})` : '未配置 API Key（请在页面右上角「模型与配置」填写）'} | 访问口令: ${config.accessPasscode.trim() ? '已开启' : '未开启'}\n`,
       );
     },
   );

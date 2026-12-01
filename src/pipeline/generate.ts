@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import {
-  DealDraftSchema,
+  CategorySchema,
+  DealPositioningSchema,
+  PriceBenchmarkSourceSchema,
   type AppConfig,
   type CompetitorDeal,
   type Deal,
@@ -18,12 +20,63 @@ import {
   buildRetryFixPrompt,
 } from './prompts.js';
 
-const PlanGenerationOutputSchema = z.object({
-  deals: z.array(DealDraftSchema).min(1),
-  differentiationStrategy: z.array(z.string()).default([]),
+/**
+ * 严格兼容 OpenAI Structured Outputs（json_schema strict）的生成输出 Schema：
+ * 所有字段均必填，不使用 .optional() / .default()，可空字段使用 .nullable()
+ */
+const StrictDealDraftSchema = z.object({
+  category: CategorySchema,
+  title: z.string(),
+  positioning: DealPositioningSchema,
+  durationMinutes: z.number().int(),
+  retailPrice: z.number(),
+  discountPrice: z.number(),
+  steps: z.array(
+    z.object({
+      name: z.string(),
+      minutes: z.number().int().nullable(),
+    }),
+  ),
+  visualSellingPoints: z.array(z.string()),
+  benchmarkSource: PriceBenchmarkSourceSchema.nullable(),
+  benchmarkPrice: z.number().nullable(),
+  benchmarkNote: z.string(),
 });
 
-export type PlanGenerationOutput = z.infer<typeof PlanGenerationOutputSchema>;
+const StrictPlanGenerationOutputSchema = z.object({
+  deals: z.array(StrictDealDraftSchema),
+  differentiationStrategy: z.array(z.string()),
+});
+
+export interface PlanGenerationOutput {
+  deals: DealDraft[];
+  differentiationStrategy: string[];
+}
+
+function mapStrictOutputToDraft(
+  data: z.infer<typeof StrictPlanGenerationOutputSchema>,
+): PlanGenerationOutput {
+  return {
+    deals: data.deals.map((d) => ({
+      category: d.category,
+      title: d.title.trim(),
+      positioning: d.positioning,
+      durationMinutes: Math.max(1, Math.round(d.durationMinutes)),
+      retailPrice: Math.max(1, Math.round(d.retailPrice)),
+      discountPrice: Math.max(1, Math.round(d.discountPrice)),
+      steps: d.steps.map((s) => ({
+        name: s.name.trim(),
+        minutes: typeof s.minutes === 'number' && s.minutes > 0 ? Math.round(s.minutes) : null,
+      })),
+      visualSellingPoints: d.visualSellingPoints.map((v) => v.trim()).filter(Boolean),
+      benchmarkSource: d.benchmarkSource ?? undefined,
+      benchmarkPrice:
+        typeof d.benchmarkPrice === 'number' && d.benchmarkPrice > 0 ? d.benchmarkPrice : null,
+      benchmarkNote: d.benchmarkNote.trim() || undefined,
+    })),
+    differentiationStrategy: data.differentiationStrategy.map((s) => s.trim()).filter(Boolean),
+  };
+}
 
 export async function generatePlanDraft(input: {
   config: AppConfig;
@@ -51,13 +104,13 @@ export async function generatePlanDraft(input: {
     config: input.config,
     model: input.config.textModel,
     schemaName: 'meituan_plan_generation',
-    schema: PlanGenerationOutputSchema,
+    schema: StrictPlanGenerationOutputSchema,
     systemPrompt: PLAN_SYSTEM_PROMPT,
     userContent,
     temperature: input.validationErrors?.length ? 0.15 : 0.35,
   });
 
-  return { draft: data, mode };
+  return { draft: mapStrictOutputToDraft(data), mode };
 }
 
 export async function refinePlanDraft(input: {
@@ -78,13 +131,13 @@ export async function refinePlanDraft(input: {
     config: input.config,
     model: input.config.textModel,
     schemaName: 'meituan_plan_refine',
-    schema: PlanGenerationOutputSchema,
+    schema: StrictPlanGenerationOutputSchema,
     systemPrompt: PLAN_SYSTEM_PROMPT,
     userContent,
     temperature: 0.2,
   });
 
-  return { draft: data, mode };
+  return { draft: mapStrictOutputToDraft(data), mode };
 }
 
 export type { DealDraft };

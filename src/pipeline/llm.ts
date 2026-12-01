@@ -25,11 +25,13 @@ export interface ConnectionTestResult {
 
 export function createOpenAIClient(config: AppConfig): OpenAI {
   if (!config.apiKey.trim()) {
-    throw new Error('未配置 API Key，请在配置弹窗中填写或开启演示模式');
+    throw new Error('未配置 API Key，请先点击右上角「模型与配置」填写接口信息');
   }
   return new OpenAI({
     apiKey: config.apiKey.trim(),
     baseURL: config.baseURL.trim() || 'https://api.openai.com/v1',
+    timeout: 90_000,
+    maxRetries: 1,
   });
 }
 
@@ -113,9 +115,9 @@ export async function callStructuredLLM<TSchema extends ZodTypeAny>(
   }
 }
 
-// 1x1 像素白色 PNG，用于测试视觉接口连通性
+// 16x16 像素白色 RGB PNG（已通过 PNG CRC32 与 ffmpeg 解码校验），用于测试视觉接口连通性
 const TINY_PNG_DATA_URL =
-  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2dIAAAAASUVORK5CYII=';
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAFElEQVR4nGP4TyJgGNUwqmH4agAAr639H708R/EAAAAASUVORK5CYII=';
 
 /** 配置页「测试连接」：分别检测文本、识图、结构化输出三项能力 */
 export async function testModelConnection(config: AppConfig): Promise<ConnectionTestResult> {

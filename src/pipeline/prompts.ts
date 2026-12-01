@@ -14,9 +14,9 @@ export const EXTRACT_COMPETITORS_SYSTEM_PROMPT = `你是美团足疗/按摩/SPA 
 你的任务是从运营上传的美团竞品截图或录屏关键帧中，精准提取每一个团单的结构化信息。
 
 规则：
-1. 只提取画面中明确出现的团单，禁止编造价格或时长。
+1. 只提取画面中完整清晰出现的团单，禁止编造价格或时长；屏幕顶部/底部被截断只露出一半、看不到完整标题或价格的团单卡片请直接跳过（不要输出半截残缺条目，也不要把封面图里的装饰字当团单标题）。
 2. category 只能归类为：足疗 / 按摩 / SPA。
-3. discountPrice 是美团页面显示的实际到手价/优惠价；retailPrice 是划线门市价；groupPrice 若未展示可填 null。
+3. discountPrice 是美团页面显示的实际到手价/优惠价；retailPrice 是划线门市价（一般不超过 3000 元，切勿将销量/编号/乱码误填为门市价）；groupPrice 若未展示可填 null。
 4. durationMinutes 提取数字分钟数（例如 70分钟 -> 70）；若未明确展示填 null。
 5. steps 提取页面列出的服务流程/步骤名称列表；未展示则空数组。
 6. 多张切片或连续帧中若出现同一个团单，请尽量合并完整字段，不要重复输出相同团单。`;
@@ -29,7 +29,7 @@ export const PLAN_SYSTEM_PROMPT = `你是资深美团足疗/按摩/SPA 新店代
 你需要严格基于【商家现有项目池】和【同商圈竞品 / 价格基准】，为新店设计一套高转化、可落地的美团团单货盘方案。
 
 硬性原则（必须全部遵守）：
-1. 商家能做什么，方案才写什么：每个团单的 steps 必须全部来自商家现有项目池，严禁凭空编造商家不会做的项目。
+1. 项目来源规则：若运营填写了【商家现有项目池】，则每个团单的 steps 必须全部来自项目池，严禁凭空编造；若【商家现有项目池】留空未指定，则由你结合主营品类、门店特色和同商圈竞品服务流程自由发挥，设计高转化、符合行业常态的专业服务流程。
 2. 派生字段规则：你只需要输出 retailPrice（门市价）和 discountPrice（优惠价），不要计算团购价（代码会自动计算 团购价 = 门市价 - 1）。必须严格保证 门市价 - 1 > 优惠价。
 3. 标题公式：【卖点标签 · 系列名】核心功效/部位丨时长MIN（例：【商圈超低 · 金牌足道】颈背放松丨70MIN），且标题中的时长必须与 durationMinutes 完全一致。
 4. 时长规则：足疗、按摩团单的每一个步骤都必须给出合理的正整数 minutes，且步骤分钟数之和必须精确等于 durationMinutes；SPA 团单允许核心手法步骤的 minutes 为 null，但需给出合理的整体 durationMinutes。
@@ -77,6 +77,9 @@ export function buildGeneratePlanUserPrompt(input: {
   cityBenchmarks?: CityBenchmarkPerMinute;
 }): string {
   const bounds = resolveDealCountBounds(input.storeInfo.categories, input.params);
+  const hasMerchantPool =
+    input.storeInfo.merchantServices.length > 0 || Boolean(input.storeInfo.merchantServicesRaw.trim());
+
   const servicePoolList =
     input.storeInfo.merchantServices.length > 0
       ? input.storeInfo.merchantServices
@@ -85,7 +88,8 @@ export function buildGeneratePlanUserPrompt(input: {
               `- ${s.name}${s.category ? `（${s.category}）` : ''}${s.durationMinutes ? ` ${s.durationMinutes}分钟` : ''}${s.price ? ` 原价${s.price}元` : ''}`,
           )
           .join('\n')
-      : input.storeInfo.merchantServicesRaw || '（暂未填写细项，请基于品类常规安全项目谨慎设计）';
+      : input.storeInfo.merchantServicesRaw.trim() ||
+        '（未指定：允许你结合主营品类、门店特色及同商圈竞品流程自由发挥，设计专业且高转化的服务流程）';
 
   const competitorLines =
     input.competitors.length > 0
@@ -116,7 +120,7 @@ export function buildGeneratePlanUserPrompt(input: {
 - 房型配置：${input.storeInfo.roomTypes || '未填'}
 - 特色资源：${input.storeInfo.highlights || '未填'}
 
-【2. 商家现有项目池（步骤严禁超出此范围）】
+【2. 商家现有项目池（${hasMerchantPool ? '步骤严禁超出此范围' : '未指定，可自由发挥'}）】
 ${servicePoolList}
 
 【3. 商圈信息】
@@ -132,6 +136,7 @@ ${competitorLines}
 ${benchmarkSummary}
 
 【6. 出案约束参数】
+- 仅允许生成主营品类（${input.storeInfo.categories.join(' / ')}）的团单，严禁生成未勾选品类的团单
 - ${categoryCountSpec}
 - 门市价尾数：${input.params.retailPriceTail ?? '不限'}；优惠价尾数：${input.params.discountPriceTail ?? '不限'}
 - 优惠价/门市价建议比例：足疗 ${input.params.discountRatioByCategory.足疗.min}~${input.params.discountRatioByCategory.足疗.max}，按摩 ${input.params.discountRatioByCategory.按摩.min}~${input.params.discountRatioByCategory.按摩.max}，SPA ${input.params.discountRatioByCategory.SPA.min}~${input.params.discountRatioByCategory.SPA.max}
