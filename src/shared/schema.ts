@@ -231,6 +231,22 @@ export const PipelineEventSchema = z.object({
 });
 export type PipelineEvent = z.infer<typeof PipelineEventSchema>;
 
+/** 竞品识图/录屏提取 SSE 进度事件 */
+export interface ExtractProgressEvent {
+  step: 'upload' | 'frames' | 'vision' | 'merge' | 'done' | 'error';
+  status: 'running' | 'done' | 'warning' | 'error';
+  progress: number;
+  title?: string;
+  message: string;
+  detail?: string;
+  result?: {
+    deals: CompetitorDeal[];
+    frameCount?: number;
+    batchCount?: number;
+    mode: 'json_schema' | 'json_fallback';
+  };
+}
+
 // ============================================================================
 // 前后端共享的纯计算函数（派生字段 / 价格基准 / 标题拼装）
 // ============================================================================

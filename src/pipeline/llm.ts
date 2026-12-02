@@ -15,6 +15,7 @@ export interface StructuredCallOptions<TSchema extends ZodTypeAny> {
   systemPrompt: string;
   userContent: string | ChatContentPart[];
   temperature?: number;
+  signal?: AbortSignal;
 }
 
 export interface ConnectionTestResult {
@@ -65,17 +66,24 @@ export async function callStructuredLLM<TSchema extends ZodTypeAny>(
   ];
 
   // 方案 A：原生 json_schema 结构化输出
+  const reqOpts = options.signal ? { signal: options.signal } : undefined;
   try {
-    const response = await client.chat.completions.create({
-      model: options.model,
-      messages,
-      temperature: options.temperature ?? 0.3,
-      response_format: zodResponseFormat(options.schema, options.schemaName),
-    });
+    const response = await client.chat.completions.create(
+      {
+        model: options.model,
+        messages,
+        temperature: options.temperature ?? 0.3,
+        response_format: zodResponseFormat(options.schema, options.schemaName),
+      },
+      reqOpts,
+    );
     const content = response.choices[0]?.message?.content ?? '';
     const parsed = options.schema.parse(JSON.parse(extractJsonString(content)));
     return { data: parsed, mode: 'json_schema' };
   } catch (primaryErr) {
+    if (options.signal?.aborted) {
+      throw primaryErr;
+    }
     // 方案 B：自动降级为 JSON 模式 + 严格提示词 + Zod 解析
     const fallbackMessages: OpenAI.Chat.Completions.ChatCompletionMessageParam[] = [
       {
@@ -87,20 +95,29 @@ export async function callStructuredLLM<TSchema extends ZodTypeAny>(
 
     let content = '';
     try {
-      const response = await client.chat.completions.create({
-        model: options.model,
-        messages: fallbackMessages,
-        temperature: options.temperature ?? 0.2,
-        response_format: { type: 'json_object' },
-      });
+      const response = await client.chat.completions.create(
+        {
+          model: options.model,
+          messages: fallbackMessages,
+          temperature: options.temperature ?? 0.2,
+          response_format: { type: 'json_object' },
+        },
+        reqOpts,
+      );
       content = response.choices[0]?.message?.content ?? '';
-    } catch {
+    } catch (jsonModeErr) {
+      if (options.signal?.aborted) {
+        throw jsonModeErr;
+      }
       // 某些中转站连 json_object 也不支持，回退到纯文本 JSON 约束
-      const response = await client.chat.completions.create({
-        model: options.model,
-        messages: fallbackMessages,
-        temperature: options.temperature ?? 0.2,
-      });
+      const response = await client.chat.completions.create(
+        {
+          model: options.model,
+          messages: fallbackMessages,
+          temperature: options.temperature ?? 0.2,
+        },
+        reqOpts,
+      );
       content = response.choices[0]?.message?.content ?? '';
     }
 

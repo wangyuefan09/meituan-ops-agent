@@ -11,6 +11,7 @@ import {
   type CompetitorLibraryRecord,
   type DistrictInfo,
   type DistrictType,
+  type ExtractProgressEvent,
   type MerchantServiceItem,
   type PipelineEvent,
   type Plan,
@@ -93,12 +94,34 @@ function renderLoadingSubtitle(): void {
     : `请稍候，已等待 ${elapsed}s`;
 }
 
-function showLoading(title: string, subtitle = '', abortController?: AbortController): void {
+interface ShowLoadingOptions {
+  abortController?: AbortController;
+  showProgress?: boolean;
+}
+
+function showLoading(
+  title: string,
+  subtitle = '',
+  options: AbortController | ShowLoadingOptions = {},
+): void {
+  const opts: ShowLoadingOptions =
+    options instanceof AbortController ? { abortController: options } : options;
   $('loadingTitle').textContent = title;
   loadingBaseSubtitle = subtitle;
   loadingStartedAt = Date.now();
-  activeLoadingAbort = abortController ?? null;
+  activeLoadingAbort = opts.abortController ?? null;
   $('cancelLoadingBtn').classList.toggle('hidden', !activeLoadingAbort);
+
+  const showProgress = Boolean(opts.showProgress);
+  $('loadingCard').classList.toggle('with-progress', showProgress);
+  $('loadingProgressArea').classList.toggle('hidden', !showProgress);
+  if (showProgress) {
+    $('loadingStageText').textContent = subtitle || title;
+    $('loadingPercentText').textContent = '0%';
+    $('loadingProgressBar').style.width = '0%';
+    $('loadingLogList').innerHTML = '';
+  }
+
   renderLoadingSubtitle();
   $('loadingOverlay').classList.remove('hidden');
   if (loadingTimer !== null) window.clearInterval(loadingTimer);
@@ -111,8 +134,48 @@ function updateLoading(title: string, subtitle = ''): void {
   renderLoadingSubtitle();
 }
 
+const PROGRESS_STATUS_ICON: Record<ExtractProgressEvent['status'], string> = {
+  running: '●',
+  done: '✓',
+  warning: '⚠',
+  error: '✕',
+};
+
+function pushLoadingProgress(evt: {
+  progress: number;
+  title?: string;
+  message: string;
+  detail?: string;
+  status?: ExtractProgressEvent['status'];
+}): void {
+  const pct = Math.max(0, Math.min(100, Math.round(evt.progress)));
+  if (evt.title) {
+    $('loadingTitle').textContent = evt.title;
+  }
+  $('loadingStageText').textContent = evt.message;
+  $('loadingPercentText').textContent = `${pct}%`;
+  $('loadingProgressBar').style.width = `${pct}%`;
+
+  const status = evt.status ?? 'running';
+  const li = document.createElement('li');
+  li.className = `loading-log-item status-${status}`;
+  li.innerHTML = `
+    <span class="loading-log-badge">${PROGRESS_STATUS_ICON[status]}</span>
+    <div class="loading-log-body">
+      <div><strong>[${pct}%]</strong> ${escapeHtml(evt.message)}</div>
+      ${evt.detail ? `<div class="loading-log-detail">${escapeHtml(evt.detail)}</div>` : ''}
+    </div>
+  `;
+  const listEl = $('loadingLogList');
+  listEl.appendChild(li);
+  const boxEl = $('loadingLogBox');
+  boxEl.scrollTop = boxEl.scrollHeight;
+}
+
 function hideLoading(): void {
   $('loadingOverlay').classList.add('hidden');
+  $('loadingCard').classList.remove('with-progress');
+  $('loadingProgressArea').classList.add('hidden');
   activeLoadingAbort = null;
   $('cancelLoadingBtn').classList.add('hidden');
   if (loadingTimer !== null) {
@@ -538,23 +601,115 @@ function addCompetitorShop(): void {
   renderCompetitorWorkspace();
 }
 
+async function streamExtractCompetitors(
+  init: RequestInit,
+  onEvent: (evt: ExtractProgressEvent) => void,
+): Promise<NonNullable<ExtractProgressEvent['result']>> {
+  const headers = authHeaders({
+    Accept: 'text/event-stream',
+    ...((init.headers as Record<string, string>) ?? {}),
+  });
+  const res = await fetch('/api/extract/competitors?stream=1', { ...init, headers });
+  if (!res.ok) {
+    const errBody = await res.json().catch(() => ({}));
+    throw new Error((errBody as { error?: string }).error || `请求失败 (${res.status})`);
+  }
+  if (!res.body) {
+    throw new Error('服务端未返回进度流');
+  }
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let finalResult: ExtractProgressEvent['result'] | undefined;
+
+  const processChunk = (chunk: string) => {
+    const dataLine = chunk
+      .split('\n')
+      .map((line) => line.trim())
+      .find((line) => line.startsWith('data:'));
+    if (!dataLine) return;
+    const evt = JSON.parse(dataLine.slice(5).trim()) as ExtractProgressEvent;
+    onEvent(evt);
+    if (evt.step === 'error') {
+      throw new Error(evt.message || '识别失败');
+    }
+    if (evt.result) {
+      finalResult = evt.result;
+    }
+  };
+
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const chunks = buffer.split('\n\n');
+    buffer = chunks.pop() ?? '';
+    for (const chunk of chunks) {
+      processChunk(chunk);
+    }
+  }
+  if (buffer.trim()) {
+    processChunk(buffer);
+  }
+
+  if (!finalResult) {
+    throw new Error('连接已提前中断，未收到识别结果');
+  }
+  return finalResult;
+}
+
 async function handleShopImageUpload(files: File[], targetShopIndex?: number): Promise<void> {
   if (files.length === 0) return;
   const controller = new AbortController();
-  showLoading('正在处理竞品截图...', '正在按 1080×1500 高清切片', controller);
+  showLoading('正在处理竞品截图...', '高清切片 + 视觉模型并发识别', {
+    abortController: controller,
+    showProgress: true,
+  });
   try {
-    const slices = (await Promise.all(files.map((f) => sliceImageFile(f)))).flat();
-    updateLoading(
-      '视觉大模型并发识别中...',
-      `共 ${slices.length} 张切片，并发提取价格与项目`,
-    );
-    const res = await apiFetch<{ deals: CompetitorDeal[] }>('/api/extract/competitors', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ images: slices }),
-      signal: controller.signal,
+    pushLoadingProgress({
+      progress: 3,
+      title: '正在切分竞品截图...',
+      message: `已选择 ${files.length} 张原图，开始按 1080×1500 高清切片`,
+      status: 'running',
     });
+
+    const slices: string[] = [];
+    for (let i = 0; i < files.length; i += 1) {
+      if (controller.signal.aborted) {
+        throw new DOMException('Aborted', 'AbortError');
+      }
+      const file = files[i]!;
+      const fileSlices = await sliceImageFile(file);
+      slices.push(...fileSlices);
+      const pct = Math.round(3 + (15 * (i + 1)) / files.length);
+      pushLoadingProgress({
+        progress: pct,
+        title: `正在切分竞品截图（${i + 1}/${files.length}）...`,
+        message: `原图 ${i + 1}/${files.length}「${file.name || '未命名图片'}」切片完成，生成 ${fileSlices.length} 张（累计 ${slices.length} 张）`,
+        status: 'done',
+      });
+    }
+
+    pushLoadingProgress({
+      progress: 19,
+      title: '正在上传切片到服务端...',
+      message: `共 ${slices.length} 张高清切片，正在提交视觉大模型并发识别`,
+      status: 'running',
+    });
+
+    const res = await streamExtractCompetitors(
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ images: slices }),
+        signal: controller.signal,
+      },
+      (evt) => pushLoadingProgress(evt),
+    );
+
     mergeCompetitorDeals(res.deals, targetShopIndex);
+    await new Promise((r) => window.setTimeout(r, 320));
     showToast(`识图完成（共 ${slices.length} 张切片），提取 ${res.deals.length} 个项目`);
   } catch (err) {
     if (err instanceof DOMException && err.name === 'AbortError') {
@@ -569,19 +724,28 @@ async function handleShopImageUpload(files: File[], targetShopIndex?: number): P
 
 async function handleShopVideoUpload(file: File, targetShopIndex?: number): Promise<void> {
   const controller = new AbortController();
-  showLoading(
-    '正在处理竞品录屏并并发识图...',
-    'ffmpeg 抽帧去重 + 视觉模型并发识别',
-    controller,
-  );
+  const sizeMB = (file.size / (1024 * 1024)).toFixed(1);
+  showLoading('正在处理竞品录屏...', '录屏抽帧去重 + 视觉模型并发识别', {
+    abortController: controller,
+    showProgress: true,
+  });
   try {
+    pushLoadingProgress({
+      progress: 2,
+      title: '正在上传竞品录屏...',
+      message: `正在上传「${file.name || '未命名视频'}」（${sizeMB} MB）至服务端`,
+      status: 'running',
+    });
+
     const fd = new FormData();
     fd.append('video', file);
-    const res = await apiFetch<{ deals: CompetitorDeal[]; frameCount?: number }>(
-      '/api/extract/competitors',
+    const res = await streamExtractCompetitors(
       { method: 'POST', body: fd, signal: controller.signal },
+      (evt) => pushLoadingProgress(evt),
     );
+
     mergeCompetitorDeals(res.deals, targetShopIndex);
+    await new Promise((r) => window.setTimeout(r, 320));
     showToast(
       `录屏识图完成${res.frameCount ? `（去重后 ${res.frameCount} 帧）` : ''}，提取 ${res.deals.length} 个项目`,
     );

@@ -13,12 +13,19 @@ export interface ExtractFramesOptions {
   maxFrames?: number;
   /** 最大输出宽度，默认 720px（保证美团小字清晰的同时显著减少视觉 Token 与传输耗时） */
   maxWidth?: number;
+  /** 可选取消信号，前端取消时中止 ffmpeg 子进程 */
+  signal?: AbortSignal;
 }
 
 export interface ExtractedFrame {
   filename: string;
   dataUrl: string;
   sizeBytes: number;
+}
+
+export interface ExtractFramesResult {
+  frames: ExtractedFrame[];
+  rawFrameCount: number;
 }
 
 /**
@@ -30,7 +37,7 @@ export interface ExtractedFrame {
 export async function extractKeyFramesFromVideo(
   videoPath: string,
   options: ExtractFramesOptions = {},
-): Promise<ExtractedFrame[]> {
+): Promise<ExtractFramesResult> {
   ensureDataDirs();
   const fps = options.fps ?? 0.6;
   const maxFrames = options.maxFrames ?? 12;
@@ -41,21 +48,25 @@ export async function extractKeyFramesFromVideo(
   const outPattern = join(jobDir, 'frame_%04d.jpg');
 
   try {
-    await execFileAsync('ffmpeg', [
-      '-hide_banner',
-      '-loglevel',
-      'error',
-      '-y',
-      '-i',
-      videoPath,
-      '-vf',
-      `fps=${fps},mpdecimate=hi=768:lo=320:frac=0.33,scale='min(${maxWidth},iw)':-2`,
-      '-fps_mode',
-      'vfr',
-      '-q:v',
-      '5',
-      outPattern,
-    ]);
+    await execFileAsync(
+      'ffmpeg',
+      [
+        '-hide_banner',
+        '-loglevel',
+        'error',
+        '-y',
+        '-i',
+        videoPath,
+        '-vf',
+        `fps=${fps},mpdecimate=hi=768:lo=320:frac=0.33,scale='min(${maxWidth},iw)':-2`,
+        '-fps_mode',
+        'vfr',
+        '-q:v',
+        '5',
+        outPattern,
+      ],
+      { signal: options.signal },
+    );
 
     const allFiles = readdirSync(jobDir)
       .filter((f) => f.endsWith('.jpg'))
@@ -70,7 +81,7 @@ export async function extractKeyFramesFromVideo(
             return allFiles[idx]!;
           });
 
-    return selectedFiles.map((filename) => {
+    const frames = selectedFiles.map((filename) => {
       const buf = readFileSync(join(jobDir, filename));
       return {
         filename,
@@ -78,7 +89,15 @@ export async function extractKeyFramesFromVideo(
         dataUrl: `data:image/jpeg;base64,${buf.toString('base64')}`,
       };
     });
+
+    return {
+      frames,
+      rawFrameCount: allFiles.length,
+    };
   } catch (err) {
+    if (options.signal?.aborted) {
+      throw new Error('已取消录屏抽帧');
+    }
     const message = err instanceof Error ? err.message : String(err);
     throw new Error(`ffmpeg 视频抽帧失败（请确认本机已安装 ffmpeg）：${message}`);
   } finally {

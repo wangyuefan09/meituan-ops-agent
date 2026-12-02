@@ -377,15 +377,29 @@
     </dialog>
 
     <div id="loadingOverlay" class="loading-overlay hidden" role="status" aria-live="polite">
-      <div class="loading-card">
-        <div class="spinner"></div>
-        <div class="loading-text" style="flex: 1">
-          <strong id="loadingTitle">大模型处理中...</strong>
-          <span id="loadingSub" class="hint">请稍候，已等待 0s</span>
+      <div id="loadingCard" class="loading-card">
+        <div class="loading-head">
+          <div class="spinner"></div>
+          <div class="loading-text" style="flex: 1; min-width: 0">
+            <strong id="loadingTitle">大模型处理中...</strong>
+            <span id="loadingSub" class="hint">请稍候，已等待 0s</span>
+          </div>
+          <button id="cancelLoadingBtn" type="button" class="btn btn-secondary hidden" style="padding: 4px 10px; font-size: 12px">
+            取消
+          </button>
         </div>
-        <button id="cancelLoadingBtn" type="button" class="btn btn-secondary hidden" style="padding: 4px 10px; font-size: 12px">
-          取消
-        </button>
+        <div id="loadingProgressArea" class="loading-progress-area hidden">
+          <div class="progress-meta">
+            <span id="loadingStageText">准备开始...</span>
+            <strong id="loadingPercentText">0%</strong>
+          </div>
+          <div class="progress-bar-track">
+            <div id="loadingProgressBar" class="progress-bar-fill" style="width: 0%"></div>
+          </div>
+          <div id="loadingLogBox" class="loading-log-box">
+            <ul id="loadingLogList" class="loading-log-list"></ul>
+          </div>
+        </div>
       </div>
     </div>
 

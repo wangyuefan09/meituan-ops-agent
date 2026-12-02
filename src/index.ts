@@ -23,6 +23,7 @@ import {
   StoreInfoSchema,
   computeDealDerived,
   formatStoreHeader,
+  type ExtractProgressEvent,
 } from './shared/schema.js';
 import {
   TMP_DIR,
@@ -98,7 +99,7 @@ app.post('/api/config/test', async (c) => {
   }
 });
 
-// 竞品识图提取（支持切片数组 JSON 或录屏 multipart 上传）
+// 竞品识图提取（支持切片数组 JSON 或录屏 multipart 上传；带 Accept: text/event-stream 或 ?stream=1 时以 SSE 推送实时进度）
 app.post('/api/extract/competitors', async (c) => {
   const config = readConfig();
   if (!config.apiKey.trim()) {
@@ -106,6 +107,9 @@ app.post('/api/extract/competitors', async (c) => {
   }
 
   const contentType = c.req.header('content-type') ?? '';
+  const wantsStream =
+    (c.req.header('accept') ?? '').includes('text/event-stream') || c.req.query('stream') === '1';
+
   try {
     if (contentType.includes('multipart/form-data')) {
       const formData = await c.req.formData();
@@ -117,18 +121,123 @@ app.post('/api/extract/competitors', async (c) => {
       const tmpPath = join(TMP_DIR, `upload_${Date.now()}_${Math.random().toString(36).slice(2, 6)}${ext}`);
       const arrayBuf = await file.arrayBuffer();
       writeFileSync(tmpPath, Buffer.from(arrayBuf));
-      try {
-        const result = await extractCompetitorsFromVideo(tmpPath, config);
-        return c.json(result);
-      } finally {
-        if (existsSync(tmpPath)) rmSync(tmpPath, { force: true });
+      const sizeMB = (arrayBuf.byteLength / (1024 * 1024)).toFixed(1);
+
+      if (!wantsStream) {
+        try {
+          const result = await extractCompetitorsFromVideo(tmpPath, config);
+          return c.json(result);
+        } finally {
+          if (existsSync(tmpPath)) rmSync(tmpPath, { force: true });
+        }
       }
+
+      return streamSSE(c, async (stream) => {
+        const abortController = new AbortController();
+        stream.onAbort(() => abortController.abort());
+
+        const send = async (payload: ExtractProgressEvent) => {
+          if (abortController.signal.aborted) return;
+          await stream.writeSSE({
+            event: 'progress',
+            data: JSON.stringify(payload),
+          });
+        };
+
+        try {
+          await send({
+            step: 'upload',
+            status: 'done',
+            progress: 5,
+            title: '已接收录屏视频，准备抽帧...',
+            message: `已接收录屏「${file.name || '未命名视频'}」（${sizeMB} MB）`,
+          });
+
+          const result = await extractCompetitorsFromVideo(tmpPath, config, {
+            onProgress: send,
+            signal: abortController.signal,
+          });
+
+          await send({
+            step: 'done',
+            status: 'done',
+            progress: 100,
+            title: '录屏识别完成',
+            message: `识别完成：共处理 ${result.frameCount} 帧，提取 ${result.deals.length} 个竞品项目`,
+            result,
+          });
+        } catch (err) {
+          if (!abortController.signal.aborted) {
+            await send({
+              step: 'error',
+              status: 'error',
+              progress: 100,
+              title: '录屏识别失败',
+              message: err instanceof Error ? err.message : String(err),
+            });
+          }
+        } finally {
+          if (existsSync(tmpPath)) rmSync(tmpPath, { force: true });
+        }
+      });
     }
 
     const body = await c.req.json();
     const parsed = z.object({ images: z.array(z.string().min(1)).min(1) }).parse(body);
-    const result = await extractCompetitorsFromImages(parsed.images, config);
-    return c.json(result);
+
+    if (!wantsStream) {
+      const result = await extractCompetitorsFromImages(parsed.images, config);
+      return c.json(result);
+    }
+
+    return streamSSE(c, async (stream) => {
+      const abortController = new AbortController();
+      stream.onAbort(() => abortController.abort());
+
+      const send = async (payload: ExtractProgressEvent) => {
+        if (abortController.signal.aborted) return;
+        await stream.writeSSE({
+          event: 'progress',
+          data: JSON.stringify(payload),
+        });
+      };
+
+      try {
+        await send({
+          step: 'upload',
+          status: 'done',
+          progress: 20,
+          title: '切片已上传，准备并发识图...',
+          message: `服务端已接收 ${parsed.images.length} 张高清切片`,
+        });
+
+        const result = await extractCompetitorsFromImages(parsed.images, config, {
+          progressStart: 22,
+          progressEnd: 92,
+          onProgress: send,
+          signal: abortController.signal,
+        });
+
+        await send({
+          step: 'done',
+          status: 'done',
+          progress: 100,
+          title: '截图识别完成',
+          message: `识别完成：共处理 ${parsed.images.length} 张切片（${result.batchCount} 批），提取 ${result.deals.length} 个竞品项目`,
+          result,
+        });
+      } catch (err) {
+        if (!abortController.signal.aborted) {
+          await send({
+            step: 'error',
+            status: 'error',
+            progress: 100,
+            title: '截图识别失败',
+            message: err instanceof Error ? err.message : String(err),
+          });
+        }
+      }
+    });
   } catch (err) {
     return c.json({ error: err instanceof Error ? err.message : String(err) }, 400);
   }
